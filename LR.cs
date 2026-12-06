@@ -121,7 +121,7 @@ namespace HousingRental
             Console.WriteLine("=== Оренда житла ===");
             Console.WriteLine("1 - Показати всі оголошення");
             Console.WriteLine("2 - Додати оголошення");
-            Console.WriteLine("3 - Знайти за умовою (адреса / діапазон ціни)");
+            Console.WriteLine("3 - Знайти за умовою (текст у полях / діапазон ціни)");
             Console.WriteLine("4 - Змінити оголошення");
             Console.WriteLine("5 - Видалити оголошення");
             Console.WriteLine("6 - Зведена таблиця (райони / кількість кімнат)");
@@ -1021,15 +1021,22 @@ namespace HousingRental
                 return;
             }
 
-            Console.WriteLine("Оберіть режим пошуку:");
-            Console.WriteLine("  1 - За частиною адреси (без урахування регістру)");
-            Console.WriteLine("  2 - За діапазоном місячної ціни");
-            int mode = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
+            Console.WriteLine("Оберіть тип пошуку:");
+            Console.WriteLine("  1 - Пошук за текстовими полями (адреса та район)");
+            Console.WriteLine("  2 - Пошук за діапазоном місячної ціни");
+            int searchType = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
             Console.WriteLine();
 
-            if (mode == 1)
+            if (searchType == 1)
             {
-                Console.Write("Введіть частину адреси для пошуку: ");
+                Console.WriteLine("Оберіть режим текстового пошуку:");
+                Console.WriteLine("  1 - Будь-де в рядку (IndexOf)");
+                Console.WriteLine("  2 - Тільки з початку значення (StartsWith)");
+                int matchMode = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
+                bool onlyFromStart = (matchMode == 2);
+                Console.WriteLine();
+
+                Console.Write("Введіть пошуковий запит: ");
                 string query = Normalize(Console.ReadLine());
                 Console.WriteLine();
 
@@ -1039,10 +1046,10 @@ namespace HousingRental
                     return;
                 }
 
-                SearchByAddress(
+                SearchByTextFields(
                     ids, addresses, roomsCounts, areas, floors,
                     monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                    count, query, distIds, distNames, distCount);
+                    count, query, onlyFromStart, distIds, distNames, distCount);
             }
             else
             {
@@ -1056,38 +1063,72 @@ namespace HousingRental
             }
         }
 
-        static void SearchByAddress(
+        static bool MatchesQuery(string source, string query, bool onlyFromStart)
+        {
+            if (source == null)
+            {
+                return false;
+            }
+
+            if (onlyFromStart)
+            {
+                return source.StartsWith(query, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return source.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        static void SearchByTextFields(
             int[] ids, string[] addresses, int[] roomsCounts,
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
-            int count, string query, int[] distIds, string[] distNames, int distCount)
+            int count, string query, bool onlyFromStart,
+            int[] distIds, string[] distNames, int distCount)
         {
             int foundCount = 0;
 
             for (int i = 0; i < count; i++)
             {
-                if (addresses[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                string dName = GetDistrictName(distIds, distNames, distCount, districtIds[i]);
+                bool matchAddress = MatchesQuery(addresses[i], query, onlyFromStart);
+                bool matchDistrict = MatchesQuery(dName, query, onlyFromStart);
+
+                if (matchAddress || matchDistrict)
                 {
                     if (foundCount == 0)
                     {
-                        PrintTableHeader();
+                        Console.WriteLine($"{"№",4} {"Адреса",-28} {"Кімн.",6} {"Площа",8} {"Ціна/міс",11} {"Район",-16} {"Збіг у полі",-20}");
+                        Console.WriteLine(new string('-', 98));
                     }
 
-                    string dName = GetDistrictName(distIds, distNames, distCount, districtIds[i]);
-                    PrintListingRow(
-                        ids[i], addresses[i], roomsCounts[i], areas[i],
-                        floors[i], monthlyPrices[i], publicationDates[i], isRentedFlags[i], dName);
+                    string matchedField;
+                    if (matchAddress && matchDistrict)
+                    {
+                        matchedField = "Адреса, Район";
+                    }
+                    else if (matchAddress)
+                    {
+                        matchedField = "Адреса";
+                    }
+                    else
+                    {
+                        matchedField = "Район";
+                    }
+
+                    Console.WriteLine(
+                        $"{ids[i],4} {Fit(addresses[i], 28)} {roomsCounts[i],6} {areas[i],8:F1} {monthlyPrices[i],11:F0} {Fit(dName, 16)} {Fit(matchedField, 20)}");
                     foundCount++;
                 }
             }
 
             if (foundCount == 0)
             {
-                Console.WriteLine($"За запитом «{query}» оголошень не знайдено.");
+                string modeDesc = onlyFromStart ? "з початку значення" : "будь-де в рядку";
+                Console.WriteLine($"За запитом «{query}» ({modeDesc}) оголошень не знайдено.");
             }
             else
             {
-                Console.WriteLine(new string('-', 105));
+                Console.WriteLine(new string('-', 98));
                 Console.WriteLine($"Знайдено оголошень: {foundCount}.");
             }
         }
