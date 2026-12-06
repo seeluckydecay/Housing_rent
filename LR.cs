@@ -37,107 +37,407 @@ namespace HousingRental
 
             SeedDefaultDistricts(distIds, distNames, distActive, ref distCount, ref nextDistId, DistrictCapacity);
 
-            bool running = true;
+            const int UserCapacity = 50;
 
-            while (running)
+            int[] userIds = new int[UserCapacity];
+            string[] logins = new string[UserCapacity];
+            int[] hashes = new int[UserCapacity];
+            string[] fullNames = new string[UserCapacity];
+            string[] roles = new string[UserCapacity];
+            bool[] userActive = new bool[UserCapacity];
+
+            int userCount = 0;
+            int nextUserId = 1;
+
+            EnsureDefaultAdmin(userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
+
+            bool appRunning = true;
+
+            while (appRunning)
             {
-                ShowMenu();
-                string choice = Console.ReadLine();
-                Console.WriteLine();
+                int currentUserIndex = AuthenticateUser(
+                    userIds, logins, hashes, fullNames, roles, userActive,
+                    ref userCount, ref nextUserId, UserCapacity);
 
-                switch (choice)
+                if (currentUserIndex == -1)
                 {
-                    case "1":
-                        PrintAllListings(
-                            ids, addresses, roomsCounts, areas, floors,
-                            monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                            count, distIds, distNames, distCount);
-                        Pause();
-                        break;
-                    case "2":
-                        AddListing(
-                            ids, addresses, roomsCounts, areas, floors,
-                            monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                            ref count, ref nextId, Capacity,
-                            distIds, distNames, distActive, distCount);
-                        Pause();
-                        break;
-                    case "3":
-                        HandleSearchMenu(
-                            ids, addresses, roomsCounts, areas, floors,
-                            monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                            count, distIds, distNames, distCount);
-                        Pause();
-                        break;
-                    case "4":
-                        EditListing(
-                            ids, addresses, roomsCounts, areas, floors,
-                            monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                            count, distIds, distNames, distActive, distCount);
-                        Pause();
-                        break;
-                    case "5":
-                        DeleteListing(
-                            ids, addresses, roomsCounts, areas, floors,
-                            monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                            ref count);
-                        Pause();
-                        break;
-                    case "6":
-                        HandlePivotTableMenu(
-                            districtIds, roomsCounts, monthlyPrices, count,
-                            distIds, distNames, distCount);
-                        Pause();
-                        break;
-                    case "7": ShowNotImplemented(); Pause(); break;
-                    case "8": ShowNotImplemented(); Pause(); break;
-                    case "9": ShowNotImplemented(); Pause(); break;
-                    case "10":
-                        SeedDemoListings(
-                            ids, addresses, roomsCounts, areas, floors,
-                            monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                            ref count, ref nextId, Capacity);
-                        Pause();
-                        break;
-                    case "11": ShowAbout(); Pause(); break;
-                    case "12":
-                        ShowSummary(ids, monthlyPrices, areas, districtIds, count);
-                        Pause();
-                        break;
-                    case "13":
-                        HandleDistrictsMenu(
-                            distIds, distNames, distActive,
-                            ref distCount, ref nextDistId, DistrictCapacity);
-                        Pause();
-                        break;
-                    case "14":
-                        RunEncodingExperiment();
-                        Pause();
-                        break;
-                    case "0": running = false; ShowGoodbye(); break;
-                    default: ShowInvalidChoice(); Pause(); break;
+                    appRunning = false;
+                    ShowGoodbye();
+                    break;
+                }
+
+                bool sessionActive = true;
+
+                while (sessionActive)
+                {
+                    string currentRole = roles[currentUserIndex];
+                    ShowRoleMenu(logins[currentUserIndex], fullNames[currentUserIndex], currentRole);
+                    string choice = Normalize(Console.ReadLine());
+                    Console.WriteLine();
+
+                    switch (choice)
+                    {
+                        case "1":
+                            PrintAllListings(
+                                ids, addresses, roomsCounts, areas, floors,
+                                monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                                count, distIds, distNames, distCount);
+                            Pause();
+                            break;
+                        case "2":
+                            AddListing(
+                                ids, addresses, roomsCounts, areas, floors,
+                                monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                                ref count, ref nextId, Capacity,
+                                distIds, distNames, distActive, distCount,
+                                currentRole);
+                            Pause();
+                            break;
+                        case "3":
+                            HandleSearchMenu(
+                                ids, addresses, roomsCounts, areas, floors,
+                                monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                                count, distIds, distNames, distCount);
+                            Pause();
+                            break;
+                        case "4":
+                            EditListing(
+                                ids, addresses, roomsCounts, areas, floors,
+                                monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                                count, distIds, distNames, distActive, distCount,
+                                currentRole);
+                            Pause();
+                            break;
+                        case "5":
+                            DeleteListing(
+                                ids, addresses, roomsCounts, areas, floors,
+                                monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                                ref count, currentRole);
+                            Pause();
+                            break;
+                        case "6":
+                            HandlePivotTableMenu(
+                                districtIds, roomsCounts, monthlyPrices, count,
+                                distIds, distNames, distCount);
+                            Pause();
+                            break;
+                        case "7": ShowNotImplemented(); Pause(); break;
+                        case "8": ShowNotImplemented(); Pause(); break;
+                        case "9": ShowNotImplemented(); Pause(); break;
+                        case "10":
+                            SeedDemoListings(
+                                ids, addresses, roomsCounts, areas, floors,
+                                monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                                ref count, ref nextId, Capacity, currentRole);
+                            Pause();
+                            break;
+                        case "11": ShowAbout(); Pause(); break;
+                        case "12":
+                            ShowSummary(ids, monthlyPrices, areas, districtIds, count);
+                            Pause();
+                            break;
+                        case "13":
+                            HandleDistrictsMenu(
+                                distIds, distNames, distActive,
+                                ref distCount, ref nextDistId, DistrictCapacity,
+                                currentRole);
+                            Pause();
+                            break;
+                        case "14":
+                            RunEncodingExperiment();
+                            Pause();
+                            break;
+                        case "15":
+                            ChangePassword(hashes, currentUserIndex);
+                            Pause();
+                            break;
+                        case "99":
+                            Console.WriteLine($"Вихід із облікового запису «{logins[currentUserIndex]}».");
+                            sessionActive = false;
+                            Pause();
+                            break;
+                        case "0":
+                            sessionActive = false;
+                            appRunning = false;
+                            ShowGoodbye();
+                            break;
+                        default:
+                            ShowInvalidChoice();
+                            Pause();
+                            break;
+                    }
                 }
             }
         }
 
-        static void ShowMenu()
+        static bool IsAdmin(string role)
         {
-            Console.WriteLine("=== Оренда житла ===");
+            return string.Equals(role, "адміністратор", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static void EnsureDefaultAdmin(
+            int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+            string[] roles, bool[] userActive,
+            ref int userCount, ref int nextUserId, int capacity)
+        {
+            if (userCount == 0 && capacity > 0)
+            {
+                userIds[0] = nextUserId;
+                logins[0] = "admin";
+                hashes[0] = PasswordHash("admin123");
+                fullNames[0] = "Адміністратор Системи";
+                roles[0] = "адміністратор";
+                userActive[0] = true;
+
+                userCount = 1;
+                nextUserId++;
+            }
+        }
+
+        static int PasswordHash(string password)
+        {
+            int hash = 7;
+            for (int i = 0; i < password.Length; i++)
+            {
+                hash = hash * 31 + (int)password[i];
+            }
+            return hash;
+        }
+
+        static string ReadPassword(string prompt)
+        {
+            Console.Write(prompt);
+            string password = "";
+
+            while (true)
+            {
+                ConsoleKeyInfo key = Console.ReadKey(true);
+
+                if (key.Key == ConsoleKey.Enter)
+                {
+                    Console.WriteLine();
+                    return password;
+                }
+
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    if (password.Length > 0)
+                    {
+                        password = password.Substring(0, password.Length - 1);
+                        Console.Write("\b \b");
+                    }
+                    continue;
+                }
+
+                if (!char.IsControl(key.KeyChar))
+                {
+                    password += key.KeyChar;
+                    Console.Write("*");
+                }
+            }
+        }
+
+        static int AuthenticateUser(
+            int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+            string[] roles, bool[] userActive,
+            ref int userCount, ref int nextUserId, int userCapacity)
+        {
+            while (true)
+            {
+                Console.WriteLine("=== Вхід до системи «Оренда житла» ===");
+                Console.WriteLine("1 - Увійти");
+                Console.WriteLine("2 - Зареєструватися");
+                Console.WriteLine("3 - Дослід із кодами символів та UTF-8");
+                Console.WriteLine("0 - Вихід із програми");
+                Console.Write("Ваш вибір: ");
+                string choice = Normalize(Console.ReadLine());
+                Console.WriteLine();
+
+                if (choice == "1")
+                {
+                    int idx = Login(logins, hashes, userActive, userCount);
+                    if (idx >= 0)
+                    {
+                        Console.WriteLine($"\nВітаємо, {fullNames[idx]} ({roles[idx]})!");
+                        Pause();
+                        return idx;
+                    }
+                    Pause();
+                }
+                else if (choice == "2")
+                {
+                    Register(
+                        userIds, logins, hashes, fullNames, roles, userActive,
+                        ref userCount, ref nextUserId, userCapacity);
+                    Pause();
+                }
+                else if (choice == "3")
+                {
+                    RunEncodingExperiment();
+                    Pause();
+                }
+                else if (choice == "0")
+                {
+                    return -1;
+                }
+                else
+                {
+                    ShowInvalidChoice();
+                    Pause();
+                }
+            }
+        }
+
+        static bool IsValidLogin(string login)
+        {
+            if (login == null || login.Length < 3 || login.Length > 20)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < login.Length; i++)
+            {
+                char c = login[i];
+                bool isAsciiLetter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+                bool isDigit = c >= '0' && c <= '9';
+                if (!isAsciiLetter && !isDigit && c != '_' && c != '-')
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        static bool Register(
+            int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+            string[] roles, bool[] userActive,
+            ref int userCount, ref int nextUserId, int userCapacity)
+        {
+            if (userCount == userCapacity)
+            {
+                Console.WriteLine("Більше користувачів додати не можна.");
+                return false;
+            }
+
+            string login = ReadText("Логін (3 - 20 символів, латиниця/цифри): ", 3, 20);
+            if (!IsValidLogin(login))
+            {
+                Console.WriteLine("Помилка: логін може містити лише латинські літери, цифри, '-' або '_'.");
+                return false;
+            }
+
+            for (int i = 0; i < userCount; i++)
+            {
+                if (string.Equals(logins[i], login, StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine("Помилка: такий логін уже зайнятий.");
+                    return false;
+                }
+            }
+
+            string password = ReadPassword("Пароль (щонайменше 4 символи): ");
+            if (password.Length < 4)
+            {
+                Console.WriteLine("Помилка: пароль закороткий (потрібно щонайменше 4 символи).");
+                return false;
+            }
+
+            string fullName = ReadPersonName("Прізвище та ім'я: ", 2, 40);
+
+            userIds[userCount] = nextUserId;
+            logins[userCount] = login;
+            hashes[userCount] = PasswordHash(password);
+            fullNames[userCount] = fullName;
+            roles[userCount] = "користувач";
+            userActive[userCount] = true;
+
+            userCount++;
+            nextUserId++;
+
+            Console.WriteLine($"Користувача «{login}» створено з роллю «користувач». Тепер ви можете увійти.");
+            return true;
+        }
+
+        static int Login(string[] logins, int[] hashes, bool[] userActive, int userCount)
+        {
+            Console.Write("Логін: ");
+            string login = Normalize(Console.ReadLine());
+            string password = ReadPassword("Пароль: ");
+
+            if (login.Length == 0 || password.Length == 0)
+            {
+                Console.WriteLine("Неправильний логін або пароль.");
+                return -1;
+            }
+
+            int hash = PasswordHash(password);
+
+            for (int i = 0; i < userCount; i++)
+            {
+                if (string.Equals(logins[i], login, StringComparison.OrdinalIgnoreCase)
+                    && hashes[i] == hash
+                    && userActive[i])
+                {
+                    return i;
+                }
+            }
+
+            Console.WriteLine("Неправильний логін або пароль.");
+            return -1;
+        }
+
+        static void ChangePassword(int[] hashes, int currentUserIndex)
+        {
+            Console.WriteLine("=== Зміна пароля ===");
+            string currentPassword = ReadPassword("Введіть поточний пароль: ");
+
+            if (PasswordHash(currentPassword) != hashes[currentUserIndex])
+            {
+                Console.WriteLine("Помилка: поточний пароль введено неправильно.");
+                return;
+            }
+
+            string newPassword1 = ReadPassword("Введіть новий пароль (щонайменше 4 символи): ");
+            if (newPassword1.Length < 4)
+            {
+                Console.WriteLine("Помилка: новий пароль закороткий.");
+                return;
+            }
+
+            string newPassword2 = ReadPassword("Повторіть новий пароль: ");
+            if (newPassword1 != newPassword2)
+            {
+                Console.WriteLine("Помилка: введені нові паролі не збігаються.");
+                return;
+            }
+
+            hashes[currentUserIndex] = PasswordHash(newPassword1);
+            Console.WriteLine("Пароль успішно змінено.");
+        }
+
+        static void ShowRoleMenu(string login, string fullName, string role)
+        {
+            Console.WriteLine($"=== Оренда житла | {fullName} ({login}) | Роль: {role} ===");
             Console.WriteLine("1 - Показати всі оголошення");
-            Console.WriteLine("2 - Додати оголошення");
             Console.WriteLine("3 - Знайти за умовою (текст у полях / діапазон ціни)");
-            Console.WriteLine("4 - Змінити оголошення");
-            Console.WriteLine("5 - Видалити оголошення");
             Console.WriteLine("6 - Зведена таблиця (райони / кількість кімнат)");
-            Console.WriteLine("7 - Зберегти у файл (поки не зроблено)");
-            Console.WriteLine("8 - Завантажити з файлу (поки не зроблено)");
-            Console.WriteLine("9 - Експорт у CSV (поки не зроблено)");
-            Console.WriteLine("10 - Заповнити тестовими оголошеннями");
             Console.WriteLine("11 - Довідка про систему та сутність");
             Console.WriteLine("12 - Підсумки по оголошеннях");
-            Console.WriteLine("13 - Довідник районів (перегляд / додавання / вимкнення)");
             Console.WriteLine("14 - Дослід із кодами символів та обсягом у UTF-8");
-            Console.WriteLine("0 - Вихід");
+            Console.WriteLine("15 - Змінити пароль");
+
+            if (IsAdmin(role))
+            {
+                Console.WriteLine("--- Дії адміністратора ---");
+                Console.WriteLine("2 - Додати оголошення");
+                Console.WriteLine("4 - Змінити оголошення");
+                Console.WriteLine("5 - Видалити оголошення");
+                Console.WriteLine("10 - Заповнити тестовими оголошеннями");
+                Console.WriteLine("13 - Довідник районів (перегляд / додавання / вимкнення)");
+            }
+
+            Console.WriteLine("99 - Вийти з облікового запису");
+            Console.WriteLine("0 - Вихід із програми");
             Console.Write("Ваш вибір: ");
         }
 
@@ -154,8 +454,8 @@ namespace HousingRental
             }
 
             Console.WriteLine();
-            Console.WriteLine($"{"Символ",-10} {"Код (UTF-16)",14} {"Байт у UTF-8",14}");
-            Console.WriteLine(new string('-', 40));
+            Console.WriteLine($"{"Символ",-12} {"Код (Unicode)",15} {"Байт у UTF-8",14}");
+            Console.WriteLine(new string('-', 43));
 
             for (int i = 0; i < input.Length; i++)
             {
@@ -164,7 +464,7 @@ namespace HousingRental
                     string emoji = input.Substring(i, 2);
                     int codePoint = char.ConvertToUtf32(input[i], input[i + 1]);
                     int bytesCount = Encoding.UTF8.GetByteCount(emoji);
-                    Console.WriteLine($"{emoji,-10} {codePoint,14} {bytesCount,14}");
+                    Console.WriteLine($"{emoji,-12} {codePoint,15} {bytesCount,14}");
                     i++;
                 }
                 else
@@ -173,11 +473,11 @@ namespace HousingRental
                     int code = (int)c;
                     int bytesCount = Encoding.UTF8.GetByteCount(new char[] { c });
                     string displayChar = c == ' ' ? "' ' (пробіл)" : c.ToString();
-                    Console.WriteLine($"{displayChar,-10} {code,14} {bytesCount,14}");
+                    Console.WriteLine($"{displayChar,-12} {code,15} {bytesCount,14}");
                 }
             }
 
-            Console.WriteLine(new string('-', 40));
+            Console.WriteLine(new string('-', 43));
             int totalBytes = Encoding.UTF8.GetByteCount(input);
             int textElements = new StringInfo(input).LengthInTextElements;
             Console.WriteLine($"Довжина властивістю Length (char): {input.Length}");
@@ -202,7 +502,7 @@ namespace HousingRental
 
         static void Pause()
         {
-            Console.WriteLine("\nНатисніть будь-яку клавішу для повернення в меню...");
+            Console.WriteLine("\nНатисніть будь-яку клавішу для продовження...");
             Console.ReadKey(true);
             Console.Clear();
         }
@@ -237,7 +537,7 @@ namespace HousingRental
             return value.Substring(0, width - 1) + "…";
         }
 
-        static bool IsValidDistrictName(string value)
+        static bool IsValidLettersOnlyText(string value)
         {
             if (value == null || value.Length < 2)
             {
@@ -361,12 +661,26 @@ namespace HousingRental
             while (true)
             {
                 string value = ReadText(prompt, minLength, maxLength);
-                if (IsValidDistrictName(value))
+                if (IsValidLettersOnlyText(value))
                 {
                     return value;
                 }
 
-                Console.WriteLine("Помилка: назва району має містити щонайменше 2 літери (дозволені літери, пробіли, дефіси та апострофи).");
+                Console.WriteLine("Помилка: назва району має містити щонайменше 2 літери (дозволені лише літери, пробіли, дефіси та апострофи).");
+            }
+        }
+
+        static string ReadPersonName(string prompt, int minLength, int maxLength)
+        {
+            while (true)
+            {
+                string value = ReadText(prompt, minLength, maxLength);
+                if (IsValidLettersOnlyText(value))
+                {
+                    return value;
+                }
+
+                Console.WriteLine("Помилка: прізвище та ім'я мають містити щонайменше 2 літери (дозволені лише літери, пробіли, дефіси та апострофи).");
             }
         }
 
@@ -398,14 +712,8 @@ namespace HousingRental
                 Console.Write(prompt);
                 string normalized = Normalize(Console.ReadLine()).ToLower();
 
-                if (normalized == "так")
-                {
-                    return true;
-                }
-                if (normalized == "ні")
-                {
-                    return false;
-                }
+                if (normalized == "так") return true;
+                if (normalized == "ні") return false;
 
                 Console.WriteLine("Помилка: введіть «так» або «ні».");
             }
@@ -419,10 +727,7 @@ namespace HousingRental
 
             for (int i = 0; i < initialDistricts.Length; i++)
             {
-                if (distCount == capacity)
-                {
-                    break;
-                }
+                if (distCount == capacity) break;
 
                 distIds[distCount] = nextDistId;
                 distNames[distCount] = Normalize(initialDistricts[i]);
@@ -437,10 +742,7 @@ namespace HousingRental
         {
             for (int i = 0; i < distCount; i++)
             {
-                if (distIds[i] == id)
-                {
-                    return i;
-                }
+                if (distIds[i] == id) return i;
             }
             return -1;
         }
@@ -455,10 +757,7 @@ namespace HousingRental
         {
             for (int i = 0; i < distCount; i++)
             {
-                if (distActive[i])
-                {
-                    return true;
-                }
+                if (distActive[i]) return true;
             }
             return false;
         }
@@ -469,10 +768,7 @@ namespace HousingRental
             Console.WriteLine("Доступні активні райони:");
             for (int i = 0; i < distCount; i++)
             {
-                if (distActive[i])
-                {
-                    Console.WriteLine($"  {distIds[i]} - {distNames[i]}");
-                }
+                if (distActive[i]) Console.WriteLine($"  {distIds[i]} - {distNames[i]}");
             }
 
             while (true)
@@ -480,19 +776,23 @@ namespace HousingRental
                 int selectedId = ReadInt("Оберіть код району зі списку: ", 1, int.MaxValue);
                 int idx = FindDistrictIndexById(distIds, distCount, selectedId);
 
-                if (idx >= 0 && distActive[idx])
-                {
-                    return selectedId;
-                }
+                if (idx >= 0 && distActive[idx]) return selectedId;
 
-                Console.WriteLine("Помилка: вказаний район не існує або вимкнений. Оберіть активний код зі списку.");
+                Console.WriteLine("Помилка: вказаний район не існує або вимкнений.");
             }
         }
 
         static void HandleDistrictsMenu(
             int[] distIds, string[] distNames, bool[] distActive,
-            ref int distCount, ref int nextDistId, int capacity)
+            ref int distCount, ref int nextDistId, int capacity,
+            string currentRole)
         {
+            if (!IsAdmin(currentRole))
+            {
+                Console.WriteLine("Відмовлено в доступі: керування довідником районів доступне лише адміністратору.");
+                return;
+            }
+
             Console.WriteLine("=== Довідник районів ===");
             Console.WriteLine("  1 - Показати всі райони");
             Console.WriteLine("  2 - Додати новий район");
@@ -506,11 +806,11 @@ namespace HousingRental
             }
             else if (action == 2)
             {
-                AddDistrict(distIds, distNames, distActive, ref distCount, ref nextDistId, capacity);
+                AddDistrict(distIds, distNames, distActive, ref distCount, ref nextDistId, capacity, currentRole);
             }
             else
             {
-                DeactivateDistrict(distIds, distNames, distActive, distCount);
+                DeactivateDistrict(distIds, distNames, distActive, distCount, currentRole);
             }
         }
 
@@ -534,8 +834,15 @@ namespace HousingRental
 
         static void AddDistrict(
             int[] distIds, string[] distNames, bool[] distActive,
-            ref int distCount, ref int nextDistId, int capacity)
+            ref int distCount, ref int nextDistId, int capacity,
+            string currentRole)
         {
+            if (!IsAdmin(currentRole))
+            {
+                Console.WriteLine("Відмовлено в доступі: додавання району доступне лише адміністратору.");
+                return;
+            }
+
             if (distCount == capacity)
             {
                 Console.WriteLine("Довідник районів заповнений.");
@@ -563,8 +870,15 @@ namespace HousingRental
             Console.WriteLine($"Додано район №{distIds[distCount - 1]} «{name}».");
         }
 
-        static void DeactivateDistrict(int[] distIds, string[] distNames, bool[] distActive, int distCount)
+        static void DeactivateDistrict(
+            int[] distIds, string[] distNames, bool[] distActive, int distCount, string currentRole)
         {
+            if (!IsAdmin(currentRole))
+            {
+                Console.WriteLine("Відмовлено в доступі: вимкнення району доступне лише адміністратору.");
+                return;
+            }
+
             if (distCount == 0)
             {
                 Console.WriteLine("Довідник районів порожній.");
@@ -780,10 +1094,7 @@ namespace HousingRental
         {
             for (int i = 0; i < count; i++)
             {
-                if (ids[i] == id)
-                {
-                    return i;
-                }
+                if (ids[i] == id) return i;
             }
             return -1;
         }
@@ -792,8 +1103,14 @@ namespace HousingRental
             int[] ids, string[] addresses, int[] roomsCounts,
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
-            ref int count)
+            ref int count, string currentRole)
         {
+            if (!IsAdmin(currentRole))
+            {
+                Console.WriteLine("Відмовлено в доступі: видалення оголошень доступне лише адміністратору.");
+                return;
+            }
+
             if (count == 0)
             {
                 Console.WriteLine("Сховище порожнє. Видаляти нічого.");
@@ -838,8 +1155,15 @@ namespace HousingRental
             int[] ids, string[] addresses, int[] roomsCounts,
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
-            int count, int[] distIds, string[] distNames, bool[] distActive, int distCount)
+            int count, int[] distIds, string[] distNames, bool[] distActive, int distCount,
+            string currentRole)
         {
+            if (!IsAdmin(currentRole))
+            {
+                Console.WriteLine("Відмовлено в доступі: редагування оголошень доступне лише адміністратору.");
+                return;
+            }
+
             if (count == 0)
             {
                 Console.WriteLine("Сховище порожнє. Редагувати нічого.");
@@ -1140,8 +1464,15 @@ namespace HousingRental
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
             ref int count, ref int nextId, int capacity,
-            int[] distIds, string[] distNames, bool[] distActive, int distCount)
+            int[] distIds, string[] distNames, bool[] distActive, int distCount,
+            string currentRole)
         {
+            if (!IsAdmin(currentRole))
+            {
+                Console.WriteLine("Відмовлено в доступі: додавання оголошень доступне лише адміністратору.");
+                return;
+            }
+
             if (count == capacity)
             {
                 Console.WriteLine("Сховище заповнене, видаліть зайві записи.");
@@ -1183,8 +1514,14 @@ namespace HousingRental
             int[] ids, string[] addresses, int[] roomsCounts,
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
-            ref int count, ref int nextId, int capacity)
+            ref int count, ref int nextId, int capacity, string currentRole)
         {
+            if (!IsAdmin(currentRole))
+            {
+                Console.WriteLine("Відмовлено в доступі: заповнення тестовими даними доступне лише адміністратору.");
+                return;
+            }
+
             string[] demoAddresses =
             {
                 "вул. Соборна, 14, кв. 5",
@@ -1284,6 +1621,7 @@ namespace HousingRental
         {
             Console.WriteLine("Тема проєкту: Оренда житла (Варіант №27)");
             Console.WriteLine("Сутності: Користувач, Оголошення (головна), Район (довідник).");
+            Console.WriteLine("Обліковий запис адміністратора за замовчуванням: логін admin, пароль admin123.");
             Console.WriteLine("Підсумкова величина: середня ціна за квадратний метр по районах.");
         }
     }
