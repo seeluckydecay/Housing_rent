@@ -10,6 +10,10 @@ namespace HousingRental
             Console.OutputEncoding = Encoding.UTF8;
             Console.InputEncoding = Encoding.UTF8;
 
+            const int Capacity = 100;
+            double[] rentPrices = new double[Capacity];
+            int count = 0;
+
             bool running = true;
 
             while (running)
@@ -24,7 +28,14 @@ namespace HousingRental
                     case "2": HandleTabulationMenu(); Pause(); break;
                     case "3": HandleDistrictRoomsMenu(); Pause(); break;
                     case "4": ShowPricePerSqmDemo(); Pause(); break;
-                    case "5": ShowNotImplemented(); Pause(); break;
+                    case "5":
+                        double newPrice = ReadDouble("Введіть місячну ціну оренди (1000 - 200000 грн): ", 1000, 200000);
+                        AddRentPrice(rentPrices, ref count, newPrice, Capacity);
+                        Pause();
+                        break;
+                    case "6": ShowNotImplemented(); Pause(); break;
+                    case "7": ShowNotImplemented(); Pause(); break;
+                    case "8": ShowNotImplemented(); Pause(); break;
                     case "0": running = false; ShowGoodbye(); break;
                     default: ShowInvalidChoice(); Pause(); break;
                 }
@@ -38,14 +49,17 @@ namespace HousingRental
             Console.WriteLine("2 - Таблиця оренди за площею (табулювання)");
             Console.WriteLine("3 - Зведена таблиця вартості (райони / кімнати)");
             Console.WriteLine("4 - Розрахунок ціни за квадратний метр (приклад)");
-            Console.WriteLine("5 - Додати оголошення (поки не зроблено)");
+            Console.WriteLine("5 - Додати значення ціни оренди у масив");
+            Console.WriteLine("6 - Показати всі ціни з масиву (поки не зроблено)");
+            Console.WriteLine("7 - Видалити ціну за номером (поки не зроблено)");
+            Console.WriteLine("8 - Показати статистику та дослід ref/out (поки не зроблено)");
             Console.WriteLine("0 - Вихід");
             Console.Write("Ваш вибір: ");
         }
 
         static void ShowNotImplemented()
         {
-            Console.WriteLine("Цей функціонал з'явиться у наступних лабораторних роботах.");
+            Console.WriteLine("Цей функціонал буде додано у наступних кроках.");
         }
 
         static void ShowGoodbye()
@@ -109,6 +123,19 @@ namespace HousingRental
 
                 return value;
             }
+        }
+
+        static void AddRentPrice(double[] values, ref int count, double newValue, int capacity)
+        {
+            if (count >= capacity)
+            {
+                Console.WriteLine("Помилка: сховище заповнене (досягнуто ліміт 100 записів).");
+                return;
+            }
+
+            values[count] = newValue;
+            count++;
+            Console.WriteLine($"Значення {newValue:F2} грн додано. Поточна кількість записів у Main: {count}.");
         }
 
         static void ShowAbout()
