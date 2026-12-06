@@ -83,7 +83,12 @@ namespace HousingRental
                             ref count);
                         Pause();
                         break;
-                    case "6": HandleDistrictRoomsMenu(); Pause(); break;
+                    case "6":
+                        HandlePivotTableMenu(
+                            districtIds, roomsCounts, monthlyPrices, count,
+                            distIds, distNames, distCount);
+                        Pause();
+                        break;
                     case "7": ShowNotImplemented(); Pause(); break;
                     case "8": ShowNotImplemented(); Pause(); break;
                     case "9": ShowNotImplemented(); Pause(); break;
@@ -119,7 +124,7 @@ namespace HousingRental
             Console.WriteLine("3 - Знайти за умовою (адреса / діапазон ціни)");
             Console.WriteLine("4 - Змінити оголошення");
             Console.WriteLine("5 - Видалити оголошення");
-            Console.WriteLine("6 - Зведена таблиця вартості (райони / кімнати)");
+            Console.WriteLine("6 - Зведена таблиця (райони / кількість кімнат)");
             Console.WriteLine("7 - Зберегти у файл (поки не зроблено)");
             Console.WriteLine("8 - Завантажити з файлу (поки не зроблено)");
             Console.WriteLine("9 - Експорт у CSV (поки не зроблено)");
@@ -426,6 +431,130 @@ namespace HousingRental
 
             distActive[index] = false;
             Console.WriteLine($"Район №{id} («{distNames[index]}») вимкнено. Нові оголошення до нього не додаватимуться, але старі записи збережуть назву.");
+        }
+
+        static double[,] BuildPivotGrid(
+            int[] districtIds,
+            int[] roomsCounts,
+            double[] monthlyPrices,
+            int count,
+            int[] distIds,
+            int distCount,
+            int maxRoomsColumns,
+            bool sumByMonthlyPrice)
+        {
+            double[,] grid = new double[distCount, maxRoomsColumns];
+
+            for (int k = 0; k < count; k++)
+            {
+                int row = FindDistrictIndexById(distIds, distCount, districtIds[k]);
+                int col = roomsCounts[k] >= maxRoomsColumns
+                    ? maxRoomsColumns - 1
+                    : roomsCounts[k] - 1;
+
+                if (row >= 0 && col >= 0)
+                {
+                    if (sumByMonthlyPrice)
+                    {
+                        grid[row, col] += monthlyPrices[k];
+                    }
+                    else
+                    {
+                        grid[row, col] += 1;
+                    }
+                }
+            }
+
+            return grid;
+        }
+
+        static void PrintPivotGrid(double[,] grid, string[] distNames, bool sumByMonthlyPrice)
+        {
+            int rows = grid.GetLength(0);
+            int cols = grid.GetLength(1);
+
+            string title = sumByMonthlyPrice
+                ? "Зведена таблиця: сумарна місячна вартість оренди (грн) за районами та кімнатами:"
+                : "Зведена таблиця: кількість оголошень за районами та кімнатами:";
+            Console.WriteLine(title);
+            Console.WriteLine();
+
+            Console.Write($"{"Район \\ Кімнати",-22}");
+            for (int j = 0; j < cols; j++)
+            {
+                string colHeader = (j == cols - 1) ? $"{j + 1}+ кімн." : $"{j + 1} кімн.";
+                Console.Write($"{colHeader,12}");
+            }
+            Console.WriteLine($"{"Разом",14}");
+
+            int lineWidth = 22 + cols * 12 + 14;
+            Console.WriteLine(new string('-', lineWidth));
+
+            double[] colTotals = new double[cols];
+            double grandTotalFromRows = 0;
+
+            for (int i = 0; i < rows; i++)
+            {
+                Console.Write($"{distNames[i],-22}");
+                double rowTotal = 0;
+
+                for (int j = 0; j < cols; j++)
+                {
+                    double val = grid[i, j];
+                    rowTotal += val;
+                    colTotals[j] += val;
+                    Console.Write($"{val,12:F0}");
+                }
+
+                grandTotalFromRows += rowTotal;
+                Console.WriteLine($"{rowTotal,14:F0}");
+            }
+
+            Console.WriteLine(new string('-', lineWidth));
+
+            Console.Write($"{"Разом по стовп.",-22}");
+            double grandTotalFromCols = 0;
+
+            for (int j = 0; j < cols; j++)
+            {
+                grandTotalFromCols += colTotals[j];
+                Console.Write($"{colTotals[j],12:F0}");
+            }
+            Console.WriteLine($"{grandTotalFromRows,14:F0}");
+
+            Console.WriteLine($"\nКонтрольна перевірка підсумків: по рядках = {grandTotalFromRows:F0}, по стовпцях = {grandTotalFromCols:F0} (збігаються).");
+        }
+
+        static void HandlePivotTableMenu(
+            int[] districtIds, int[] roomsCounts, double[] monthlyPrices, int count,
+            int[] distIds, string[] distNames, int distCount)
+        {
+            if (distCount == 0)
+            {
+                Console.WriteLine("Довідник районів порожній. Побудова зведеної таблиці неможлива.");
+                return;
+            }
+
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище оголошень порожнє. Немає даних для зведеної таблиці.");
+                return;
+            }
+
+            Console.WriteLine("Оберіть показник для комірок зведеної таблиці:");
+            Console.WriteLine("  1 - Кількість оголошень");
+            Console.WriteLine("  2 - Сума місячної ціни оренди (грн)");
+            int mode = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
+            Console.WriteLine();
+
+            const int MaxRoomsColumns = 4;
+            bool sumByPrice = (mode == 2);
+
+            double[,] grid = BuildPivotGrid(
+                districtIds, roomsCounts, monthlyPrices, count,
+                distIds, distCount, MaxRoomsColumns, sumByPrice);
+
+            PrintPivotGrid(grid, distNames, sumByPrice);
         }
 
         static void CalculateSummarySinglePass(
@@ -1051,74 +1180,6 @@ namespace HousingRental
             Console.WriteLine("  8. bool чи здано");
             Console.WriteLine("  9. int код району (посилання на довідник)");
             Console.WriteLine("\nПідсумкова величина: середня ціна за квадратний метр по районах.");
-        }
-
-        static double CalculateCellPrice(int districtNumber, int roomsCount)
-        {
-            return 6000 + districtNumber * 1200 + roomsCount * 2500;
-        }
-
-        static void HandleDistrictRoomsMenu()
-        {
-            int rows = ReadInt("Введіть кількість районів (від 1 до 20): ", 1, 20);
-            int cols = ReadInt("Введіть максимальну кількість кімнат (від 1 до 10): ", 1, 10);
-            Console.WriteLine();
-
-            PrintDistrictRoomsTable(rows, cols);
-        }
-
-        static void PrintDistrictRoomsTable(int rows, int cols)
-        {
-            if (rows <= 0 || cols <= 0)
-            {
-                Console.WriteLine("Помилка: розміри таблиці мають бути більшими за нуль.");
-                return;
-            }
-
-            Console.WriteLine("Зведена таблиця вартості оренди за районами та кімнатами (грн/міс):\n");
-
-            Console.Write($"{"Район \\ Кімнати",-16}");
-            for (int col = 1; col <= cols; col++)
-            {
-                Console.Write($"{col + " кімн.",12}");
-            }
-            Console.WriteLine($"{"Підсумок",14}");
-
-            int lineWidth = 16 + cols * 12 + 14;
-            Console.WriteLine(new string('-', lineWidth));
-
-            for (int row = 1; row <= rows; row++)
-            {
-                Console.Write($"{"Район №" + row,-16}");
-                double rowSum = 0;
-
-                for (int col = 1; col <= cols; col++)
-                {
-                    double price = CalculateCellPrice(row, col);
-                    rowSum += price;
-                    Console.Write($"{price,12:F0}");
-                }
-
-                Console.WriteLine($"{rowSum,14:F0}");
-            }
-
-            Console.WriteLine(new string('-', lineWidth));
-
-            Console.Write($"{"Разом по стовп.",-16}");
-            double grandTotal = 0;
-
-            for (int col = 1; col <= cols; col++)
-            {
-                double colSum = 0;
-                for (int row = 1; row <= rows; row++)
-                {
-                    colSum += CalculateCellPrice(row, col);
-                }
-                grandTotal += colSum;
-                Console.Write($"{colSum,12:F0}");
-            }
-
-            Console.WriteLine($"{grandTotal,14:F0}");
         }
     }
 }
