@@ -1022,15 +1022,23 @@ namespace HousingRental
             }
 
             Console.WriteLine("Оберіть режим пошуку:");
-            Console.WriteLine("  1 - За частиною адреси");
+            Console.WriteLine("  1 - За частиною адреси (без урахування регістру)");
             Console.WriteLine("  2 - За діапазоном місячної ціни");
             int mode = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
             Console.WriteLine();
 
             if (mode == 1)
             {
-                string query = ReadText("Введіть частину адреси для пошуку: ", 1, 80);
+                Console.Write("Введіть частину адреси для пошуку: ");
+                string query = Normalize(Console.ReadLine());
                 Console.WriteLine();
+
+                if (query.Length == 0)
+                {
+                    Console.WriteLine("Нічого шукати: введено порожній запит.");
+                    return;
+                }
+
                 SearchByAddress(
                     ids, addresses, roomsCounts, areas, floors,
                     monthlyPrices, publicationDates, isRentedFlags, districtIds,
@@ -1058,7 +1066,7 @@ namespace HousingRental
 
             for (int i = 0; i < count; i++)
             {
-                if (addresses[i].Contains(query))
+                if (addresses[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     if (foundCount == 0)
                     {
