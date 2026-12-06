@@ -14,47 +14,48 @@ namespace HousingRental
 
             while (running)
             {
-                Console.WriteLine("=== Оренда житла ===");
-                Console.WriteLine("1 - Довідка про систему та сутність");
-                Console.WriteLine("2 - Таблиця оренди за площею (табулювання)");
-                Console.WriteLine("3 - Зведена таблиця вартості (райони / кімнати)");
-                Console.WriteLine("4 - Показати всі оголошення (поки не зроблено)");
-                Console.WriteLine("5 - Додати оголошення (поки не зроблено)");
-                Console.WriteLine("0 - Вихід");
-                Console.Write("Ваш вибір: ");
-
+                ShowMenu();
                 string choice = Console.ReadLine();
                 Console.WriteLine();
 
                 switch (choice)
                 {
-                    case "1":
-                        ShowAbout();
-                        Pause();
-                        break;
-                    case "2":
-                        ShowRentTabulation();
-                        Pause();
-                        break;
-                    case "3":
-                        ShowDistrictRoomsTable();
-                        Pause();
-                        break;
-                    case "4":
-                    case "5":
-                        Console.WriteLine("Цей функціонал з'явиться у наступних лабораторних роботах.");
-                        Pause();
-                        break;
-                    case "0":
-                        running = false;
-                        Console.WriteLine("Роботу завершено. До побачення!");
-                        break;
-                    default:
-                        Console.WriteLine("Помилка: такого пункту меню не існує. Спробуйте ще раз.");
-                        Pause();
-                        break;
+                    case "1": ShowAbout(); Pause(); break;
+                    case "2": ShowRentTabulation(); Pause(); break;
+                    case "3": ShowDistrictRoomsTable(); Pause(); break;
+                    case "4": ShowNotImplemented(); Pause(); break;
+                    case "5": ShowNotImplemented(); Pause(); break;
+                    case "0": running = false; ShowGoodbye(); break;
+                    default: ShowInvalidChoice(); Pause(); break;
                 }
             }
+        }
+
+        static void ShowMenu()
+        {
+            Console.WriteLine("=== Оренда житла ===");
+            Console.WriteLine("1 - Довідка про систему та сутність");
+            Console.WriteLine("2 - Таблиця оренди за площею (табулювання)");
+            Console.WriteLine("3 - Зведена таблиця вартості (райони / кімнати)");
+            Console.WriteLine("4 - Показати всі оголошення (поки не зроблено)");
+            Console.WriteLine("5 - Додати оголошення (поки не зроблено)");
+            Console.WriteLine("0 - Вихід");
+            Console.Write("Ваш вибір: ");
+        }
+
+        static void ShowNotImplemented()
+        {
+            Console.WriteLine("Цей функціонал з'явиться у наступних лабораторних роботах.");
+        }
+
+        static void ShowGoodbye()
+        {
+            Console.WriteLine("Роботу завершено. До побачення!");
+        }
+
+        static void ShowInvalidChoice()
+        {
+            Console.WriteLine("Помилка: такого пункту меню не існує. Спробуйте ще раз.");
         }
 
         static void Pause()
