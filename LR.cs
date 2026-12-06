@@ -26,6 +26,17 @@ namespace HousingRental
             int count = 0;
             int nextId = 1;
 
+            const int DistrictCapacity = 20;
+
+            int[] distIds = new int[DistrictCapacity];
+            string[] distNames = new string[DistrictCapacity];
+            bool[] distActive = new bool[DistrictCapacity];
+
+            int distCount = 0;
+            int nextDistId = 1;
+
+            SeedDefaultDistricts(distIds, distNames, distActive, ref distCount, ref nextDistId, DistrictCapacity);
+
             bool running = true;
 
             while (running)
@@ -87,6 +98,12 @@ namespace HousingRental
                         ShowSummary(ids, monthlyPrices, areas, districtIds, count);
                         Pause();
                         break;
+                    case "13":
+                        HandleDistrictsMenu(
+                            distIds, distNames, distActive,
+                            ref distCount, ref nextDistId, DistrictCapacity);
+                        Pause();
+                        break;
                     case "0": running = false; ShowGoodbye(); break;
                     default: ShowInvalidChoice(); Pause(); break;
                 }
@@ -108,6 +125,7 @@ namespace HousingRental
             Console.WriteLine("10 - Заповнити тестовими оголошеннями");
             Console.WriteLine("11 - Довідка про систему та сутність");
             Console.WriteLine("12 - Підсумки по оголошеннях");
+            Console.WriteLine("13 - Довідник районів (перегляд / додавання / вимкнення)");
             Console.WriteLine("0 - Вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -225,6 +243,150 @@ namespace HousingRental
 
                 Console.WriteLine("Помилка: введіть «так» або «ні».");
             }
+        }
+
+        static void SeedDefaultDistricts(
+            int[] distIds, string[] distNames, bool[] distActive,
+            ref int distCount, ref int nextDistId, int capacity)
+        {
+            string[] initialDistricts = { "Центральний", "Приморський", "Київський", "Малиновський" };
+
+            for (int i = 0; i < initialDistricts.Length; i++)
+            {
+                if (distCount == capacity)
+                {
+                    break;
+                }
+
+                distIds[distCount] = nextDistId;
+                distNames[distCount] = initialDistricts[i];
+                distActive[distCount] = true;
+
+                distCount++;
+                nextDistId++;
+            }
+        }
+
+        static int FindDistrictIndexById(int[] distIds, int distCount, int id)
+        {
+            for (int i = 0; i < distCount; i++)
+            {
+                if (distIds[i] == id)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        static string GetDistrictName(int[] distIds, string[] distNames, int distCount, int id)
+        {
+            int index = FindDistrictIndexById(distIds, distCount, id);
+            return index >= 0 ? distNames[index] : "(невідомий)";
+        }
+
+        static void HandleDistrictsMenu(
+            int[] distIds, string[] distNames, bool[] distActive,
+            ref int distCount, ref int nextDistId, int capacity)
+        {
+            Console.WriteLine("=== Довідник районів ===");
+            Console.WriteLine("  1 - Показати всі райони");
+            Console.WriteLine("  2 - Додати новий район");
+            Console.WriteLine("  3 - Вимкнути район");
+            int action = ReadInt("Ваш вибір (1 - 3): ", 1, 3);
+            Console.WriteLine();
+
+            if (action == 1)
+            {
+                PrintAllDistricts(distIds, distNames, distActive, distCount);
+            }
+            else if (action == 2)
+            {
+                AddDistrict(distIds, distNames, distActive, ref distCount, ref nextDistId, capacity);
+            }
+            else
+            {
+                DeactivateDistrict(distIds, distNames, distActive, distCount);
+            }
+        }
+
+        static void PrintAllDistricts(int[] distIds, string[] distNames, bool[] distActive, int distCount)
+        {
+            if (distCount == 0)
+            {
+                Console.WriteLine("Довідник районів порожній.");
+                return;
+            }
+
+            Console.WriteLine($"{"Код",4} {"Назва району",-22} {"Статус",10}");
+            Console.WriteLine(new string('-', 38));
+
+            for (int i = 0; i < distCount; i++)
+            {
+                string status = distActive[i] ? "активний" : "вимкнено";
+                Console.WriteLine($"{distIds[i],4} {distNames[i],-22} {status,10}");
+            }
+        }
+
+        static void AddDistrict(
+            int[] distIds, string[] distNames, bool[] distActive,
+            ref int distCount, ref int nextDistId, int capacity)
+        {
+            if (distCount == capacity)
+            {
+                Console.WriteLine("Довідник районів заповнений.");
+                return;
+            }
+
+            string name = ReadText("Назва нового району: ", 2);
+
+            for (int i = 0; i < distCount; i++)
+            {
+                if (distNames[i].ToLower() == name.ToLower())
+                {
+                    Console.WriteLine($"Помилка: район «{distNames[i]}» вже існує у довіднику.");
+                    return;
+                }
+            }
+
+            distIds[distCount] = nextDistId;
+            distNames[distCount] = name;
+            distActive[distCount] = true;
+
+            distCount++;
+            nextDistId++;
+
+            Console.WriteLine($"Додано район №{distIds[distCount - 1]} «{name}».");
+        }
+
+        static void DeactivateDistrict(int[] distIds, string[] distNames, bool[] distActive, int distCount)
+        {
+            if (distCount == 0)
+            {
+                Console.WriteLine("Довідник районів порожній.");
+                return;
+            }
+
+            PrintAllDistricts(distIds, distNames, distActive, distCount);
+            Console.WriteLine();
+
+            int id = ReadInt("Введіть код району для вимкнення: ", 1, int.MaxValue);
+            int index = FindDistrictIndexById(distIds, distCount, id);
+
+            if (index == -1)
+            {
+                Console.WriteLine($"Району з кодом №{id} не існує.");
+                return;
+            }
+
+            if (!distActive[index])
+            {
+                Console.WriteLine($"Район №{id} («{distNames[index]}») вже вимкнено.");
+                return;
+            }
+
+            distActive[index] = false;
+            Console.WriteLine($"Район №{id} («{distNames[index]}») вимкнено. Нові оголошення до нього не додаватимуться, але старі записи збережуть назву.");
         }
 
         static void CalculateSummarySinglePass(
