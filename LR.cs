@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Text;
 
 namespace HousingRental
@@ -50,6 +51,13 @@ namespace HousingRental
             int nextUserId = 1;
 
             EnsureDefaultAdmin(userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
+
+            Console.WriteLine($"Каталог збереження файлів даних: {AppContext.BaseDirectory}");
+            LoadListings(
+                ids, addresses, roomsCounts, areas, floors,
+                monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                ref count, ref nextId, Capacity);
+            Console.WriteLine();
 
             bool appRunning = true;
 
@@ -121,8 +129,20 @@ namespace HousingRental
                                 distIds, distNames, distCount);
                             Pause();
                             break;
-                        case "7": ShowNotImplemented(); Pause(); break;
-                        case "8": ShowNotImplemented(); Pause(); break;
+                        case "7":
+                            SaveListings(
+                                ids, addresses, roomsCounts, areas, floors,
+                                monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                                count);
+                            Pause();
+                            break;
+                        case "8":
+                            LoadListings(
+                                ids, addresses, roomsCounts, areas, floors,
+                                monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                                ref count, ref nextId, Capacity);
+                            Pause();
+                            break;
                         case "9": ShowNotImplemented(); Pause(); break;
                         case "10":
                             SeedDemoListings(
@@ -167,6 +187,110 @@ namespace HousingRental
                             break;
                     }
                 }
+            }
+        }
+
+        static string PathTo(string name)
+        {
+            return Path.Combine(AppContext.BaseDirectory, name);
+        }
+
+        static bool SaveListings(
+            int[] ids, string[] addresses, int[] roomsCounts,
+            double[] areas, int[] floors, double[] monthlyPrices,
+            DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
+            int count)
+        {
+            string path = PathTo("listings.txt");
+            string[] lines = new string[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                string safeAddress = addresses[i].Replace(";", ",");
+                lines[i] = ids[i] + ";"
+                    + safeAddress + ";"
+                    + roomsCounts[i] + ";"
+                    + areas[i].ToString(CultureInfo.InvariantCulture) + ";"
+                    + floors[i] + ";"
+                    + monthlyPrices[i].ToString(CultureInfo.InvariantCulture) + ";"
+                    + publicationDates[i].ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + ";"
+                    + (isRentedFlags[i] ? "1" : "0") + ";"
+                    + districtIds[i];
+            }
+
+            try
+            {
+                File.WriteAllLines(path, lines, Encoding.UTF8);
+                Console.WriteLine($"Збережено оголошень: {count} ({path}).");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти оголошення: {e.Message}");
+                return false;
+            }
+        }
+
+        static bool LoadListings(
+            int[] ids, string[] addresses, int[] roomsCounts,
+            double[] areas, int[] floors, double[] monthlyPrices,
+            DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
+            ref int count, ref int nextId, int capacity)
+        {
+            string path = PathTo("listings.txt");
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл оголошень (listings.txt) не знайдено, починаємо з порожнього сховища.");
+                count = 0;
+                return false;
+            }
+
+            try
+            {
+                string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+                count = 0;
+                int maxId = 0;
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i].Trim().Length == 0) continue;
+                    if (count == capacity) break;
+
+                    string[] parts = lines[i].Split(';');
+                    if (parts.Length != 9) continue;
+
+                    if (!int.TryParse(parts[0], out int id)) continue;
+                    string address = Normalize(parts[1]);
+                    if (!int.TryParse(parts[2], out int rooms)) continue;
+                    if (!double.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out double area)) continue;
+                    if (!int.TryParse(parts[4], out int floor)) continue;
+                    if (!double.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out double price)) continue;
+                    if (!DateTime.TryParseExact(parts[6], "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime pubDate)) continue;
+                    bool isRented = (parts[7] == "1" || string.Equals(parts[7], "true", StringComparison.OrdinalIgnoreCase));
+                    if (!int.TryParse(parts[8], out int distId)) continue;
+
+                    ids[count] = id;
+                    addresses[count] = address;
+                    roomsCounts[count] = rooms;
+                    areas[count] = area;
+                    floors[count] = floor;
+                    monthlyPrices[count] = price;
+                    publicationDates[count] = pubDate;
+                    isRentedFlags[count] = isRented;
+                    districtIds[count] = distId;
+
+                    if (id > maxId) maxId = id;
+                    count++;
+                }
+
+                nextId = maxId + 1;
+                Console.WriteLine($"Завантажено оголошень: {count}.");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати файл оголошень: {e.Message}");
+                return false;
             }
         }
 
@@ -421,6 +545,7 @@ namespace HousingRental
             Console.WriteLine("1 - Показати всі оголошення");
             Console.WriteLine("3 - Знайти за умовою (текст у полях / діапазон ціни)");
             Console.WriteLine("6 - Зведена таблиця (райони / кількість кімнат)");
+            Console.WriteLine("7 - Зберегти оголошення у файл");
             Console.WriteLine("11 - Довідка про систему та сутність");
             Console.WriteLine("12 - Підсумки по оголошеннях");
             Console.WriteLine("14 - Дослід із кодами символів та обсягом у UTF-8");
@@ -432,6 +557,7 @@ namespace HousingRental
                 Console.WriteLine("2 - Додати оголошення");
                 Console.WriteLine("4 - Змінити оголошення");
                 Console.WriteLine("5 - Видалити оголошення");
+                Console.WriteLine("8 - Завантажити оголошення з файлу");
                 Console.WriteLine("10 - Заповнити тестовими оголошеннями");
                 Console.WriteLine("13 - Довідник районів (перегляд / додавання / вимкнення)");
             }
