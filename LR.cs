@@ -7,6 +7,8 @@ namespace HousingRental
 {
     internal class Program
     {
+        const string CsvSeparator = ";";
+
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
@@ -157,7 +159,12 @@ namespace HousingRental
                                 ref hasUnsavedChanges, currentRole);
                             Pause();
                             break;
-                        case "9": ShowNotImplemented(); Pause(); break;
+                        case "9":
+                            HandleCsvMenu(
+                                ids, addresses, roomsCounts, areas, floors,
+                                monthlyPrices, publicationDates, isRentedFlags, districtIds, count);
+                            Pause();
+                            break;
                         case "10":
                             SeedDemoListings(
                                 ids, addresses, roomsCounts, areas, floors,
@@ -217,6 +224,99 @@ namespace HousingRental
         static string PathTo(string name)
         {
             return Path.Combine(AppContext.BaseDirectory, name);
+        }
+
+        static string EscapeCsv(string value)
+        {
+            if (value == null) return "";
+
+            bool needQuotes = value.Contains(CsvSeparator)
+                || value.Contains("\"")
+                || value.Contains("\n")
+                || value.Contains("\r");
+
+            if (!needQuotes) return value;
+
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+
+        static void HandleCsvMenu(
+            int[] ids, string[] addresses, int[] roomsCounts,
+            double[] areas, int[] floors, double[] monthlyPrices,
+            DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
+            int count)
+        {
+            Console.WriteLine("=== Обмін даними у форматі CSV ===");
+            Console.WriteLine("  1 - Експортувати оголошення у CSV (listings.csv)");
+            Console.WriteLine("  2 - Імпортувати оголошення з CSV (у наступному кроці)");
+            int action = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
+            Console.WriteLine();
+
+            if (action == 1)
+            {
+                ExportListingsCsv(
+                    ids, addresses, roomsCounts, areas, floors,
+                    monthlyPrices, publicationDates, isRentedFlags, districtIds, count);
+            }
+            else
+            {
+                Console.WriteLine("Імпорт із CSV буде реалізовано в наступному коміті.");
+            }
+        }
+
+        static void ExportListingsCsv(
+            int[] ids, string[] addresses, int[] roomsCounts,
+            double[] areas, int[] floors, double[] monthlyPrices,
+            DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
+            int count)
+        {
+            string path = PathTo("listings.csv");
+            string[] lines = new string[count + 1];
+
+            lines[0] = string.Join(CsvSeparator,
+                "Номер",
+                "Адреса",
+                "Кількість кімнат",
+                "Площа",
+                "Поверх",
+                "Ціна за місяць",
+                "Дата публікації",
+                "Здано",
+                "Код району");
+
+            for (int i = 0; i < count; i++)
+            {
+                lines[i + 1] = string.Join(CsvSeparator,
+                    ids[i].ToString(CultureInfo.InvariantCulture),
+                    EscapeCsv(addresses[i]),
+                    roomsCounts[i].ToString(CultureInfo.InvariantCulture),
+                    areas[i].ToString("F2", CultureInfo.InvariantCulture),
+                    floors[i].ToString(CultureInfo.InvariantCulture),
+                    monthlyPrices[i].ToString("F2", CultureInfo.InvariantCulture),
+                    publicationDates[i].ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
+                    isRentedFlags[i] ? "1" : "0",
+                    districtIds[i].ToString(CultureInfo.InvariantCulture));
+            }
+
+            try
+            {
+                File.WriteAllLines(path, lines, new UTF8Encoding(true));
+                Console.WriteLine($"Вивантажено записів у CSV: {count}.");
+                Console.WriteLine($"Файл: {path}");
+            }
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine($"Помилка: каталог для збереження файлу не знайдено ({path}).");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Помилка: немає прав на запис у файл «{path}».");
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося записати CSV-файл: {e.Message}");
+                Console.WriteLine("Можливо, файл відкритий в Excel або іншій програмі.");
+            }
         }
 
         static bool SaveDistricts(int[] distIds, string[] distNames, bool[] distActive, int distCount)
@@ -872,6 +972,7 @@ namespace HousingRental
             Console.WriteLine("3 - Знайти за умовою (текст у полях / діапазон ціни)");
             Console.WriteLine("6 - Зведена таблиця (райони / кількість кімнат)");
             Console.WriteLine("7 - Зберегти всі дані у файли");
+            Console.WriteLine("9 - Експорт / імпорт CSV");
             Console.WriteLine("11 - Довідка про систему та сутність");
             Console.WriteLine("12 - Підсумки по оголошеннях");
             Console.WriteLine("14 - Дослід із кодами символів та обсягом у UTF-8");
@@ -935,11 +1036,6 @@ namespace HousingRental
             Console.WriteLine($"Довжина властивістю Length (char): {input.Length}");
             Console.WriteLine($"Кількість видимих символів: {textElements}");
             Console.WriteLine($"Підсумковий обсяг у UTF-8: {totalBytes} байт(ів).");
-        }
-
-        static void ShowNotImplemented()
-        {
-            Console.WriteLine("Поки не зроблено.");
         }
 
         static void ShowGoodbye()
@@ -1030,7 +1126,7 @@ namespace HousingRental
                 {
                     letterCount++;
                 }
-                else if (!char.IsDigit(c) && c != ' ' && c != '.' && c != ',' && c != '-' && c != '/' && c != '\'' && c != '’')
+                else if (!char.IsDigit(c) && c != ' ' && c != '.' && c != ',' && c != ';' && c != '-' && c != '/' && c != '\'' && c != '’')
                 {
                     return false;
                 }
@@ -1991,12 +2087,12 @@ namespace HousingRental
 
             string[] demoAddresses =
             {
-                "вул. Соборна, 14, кв. 5",
+                "вул. Соборна; 14, кв. 5",
                 "просп. Миру, 82, кв. 19",
                 "вул. Шевченка, 7, кв. 3",
                 "вул. Київська, 105, кв. 44",
                 "бульв. Незалежності, 21, кв. 12",
-                "вул. Академіка Корольова, корпус 4-А, під'їзд 2, кв. 118"
+                "вул. Академіка Корольова, корпус \"4-А\", під'їзд 2, кв. 118"
             };
             int[] demoRooms = { 1, 2, 3, 2, 1, 4 };
             double[] demoAreas = { 36.5, 54.0, 78.2, 49.0, 32.0, 96.5 };
@@ -2089,7 +2185,7 @@ namespace HousingRental
         {
             Console.WriteLine("Тема проєкту: Оренда житла (Варіант №27)");
             Console.WriteLine("Сутності: Користувач, Оголошення (головна), Район (довідник).");
-            Console.WriteLine("Файли даних: districts.txt, users.txt, listings.txt.");
+            Console.WriteLine("Файли даних: districts.txt, users.txt, listings.txt, listings.csv.");
             Console.WriteLine("Обліковий запис адміністратора за замовчуванням: логін admin, пароль admin123.");
             Console.WriteLine("Підсумкова величина: середня ціна за квадратний метр по районах.");
         }
