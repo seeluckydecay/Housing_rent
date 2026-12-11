@@ -162,7 +162,9 @@ namespace HousingRental
                         case "9":
                             HandleCsvMenu(
                                 ids, addresses, roomsCounts, areas, floors,
-                                monthlyPrices, publicationDates, isRentedFlags, districtIds, count);
+                                monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                                ref count, ref nextId, Capacity,
+                                distIds, distCount, currentRole, ref hasUnsavedChanges);
                             Pause();
                             break;
                         case "10":
@@ -240,15 +242,83 @@ namespace HousingRental
             return "\"" + value.Replace("\"", "\"\"") + "\"";
         }
 
+        static string[] SplitCsvLine(string line, char separator, out bool hasUnclosedQuotes)
+        {
+            hasUnclosedQuotes = false;
+
+            int fieldCount = 1;
+            bool inQuotes = false;
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+                if (c == '"')
+                {
+                    if (inQuotes && i + 1 < line.Length && line[i + 1] == '"')
+                    {
+                        i++;
+                    }
+                    else
+                    {
+                        inQuotes = !inQuotes;
+                    }
+                }
+                else if (c == separator && !inQuotes)
+                {
+                    fieldCount++;
+                }
+            }
+
+            if (inQuotes)
+            {
+                hasUnclosedQuotes = true;
+                return new string[0];
+            }
+
+            string[] fields = new string[fieldCount];
+            int fieldIndex = 0;
+            StringBuilder current = new StringBuilder();
+            inQuotes = false;
+
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+                if (c == '"')
+                {
+                    if (inQuotes && i + 1 < line.Length && line[i + 1] == '"')
+                    {
+                        current.Append('"');
+                        i++;
+                    }
+                    else
+                    {
+                        inQuotes = !inQuotes;
+                    }
+                }
+                else if (c == separator && !inQuotes)
+                {
+                    fields[fieldIndex++] = current.ToString();
+                    current.Clear();
+                }
+                else
+                {
+                    current.Append(c);
+                }
+            }
+
+            fields[fieldIndex] = current.ToString();
+            return fields;
+        }
+
         static void HandleCsvMenu(
             int[] ids, string[] addresses, int[] roomsCounts,
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
-            int count)
+            ref int count, ref int nextId, int capacity,
+            int[] distIds, int distCount, string currentRole, ref bool hasUnsavedChanges)
         {
             Console.WriteLine("=== Обмін даними у форматі CSV ===");
             Console.WriteLine("  1 - Експортувати оголошення у CSV (listings.csv)");
-            Console.WriteLine("  2 - Імпортувати оголошення з CSV (у наступному кроці)");
+            Console.WriteLine("  2 - Імпортувати оголошення з CSV (listings.csv)");
             int action = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
             Console.WriteLine();
 
@@ -260,7 +330,16 @@ namespace HousingRental
             }
             else
             {
-                Console.WriteLine("Імпорт із CSV буде реалізовано в наступному коміті.");
+                if (!IsAdmin(currentRole))
+                {
+                    Console.WriteLine("Відмовлено в доступі: імпорт даних із CSV доступний лише адміністратору.");
+                    return;
+                }
+
+                ImportListingsCsv(
+                    ids, addresses, roomsCounts, areas, floors,
+                    monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                    ref count, ref nextId, capacity, distIds, distCount, ref hasUnsavedChanges);
             }
         }
 
@@ -316,6 +395,208 @@ namespace HousingRental
             {
                 Console.WriteLine($"Не вдалося записати CSV-файл: {e.Message}");
                 Console.WriteLine("Можливо, файл відкритий в Excel або іншій програмі.");
+            }
+        }
+
+        static void ImportListingsCsv(
+            int[] ids, string[] addresses, int[] roomsCounts,
+            double[] areas, int[] floors, double[] monthlyPrices,
+            DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
+            ref int count, ref int nextId, int capacity,
+            int[] distIds, int distCount, ref bool hasUnsavedChanges)
+        {
+            string path = PathTo("listings.csv");
+            string[] rawLines;
+
+            try
+            {
+                rawLines = File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (FileNotFoundException)
+            {
+                Console.WriteLine($"Помилка: CSV-файл не знайдено ({path}).");
+                return;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine($"Помилка: каталог із CSV-файлом не знайдено ({path}).");
+                return;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Помилка: немає прав доступу для читання файлу «{path}».");
+                return;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати CSV-файл: {e.Message}");
+                Console.WriteLine("Можливо, файл відкритий в Excel або заблокований іншою програмою.");
+                return;
+            }
+
+            int totalRead = 0;
+            int accepted = 0;
+            int rejected = 0;
+            string[] rejectReasons = new string[rawLines.Length];
+            int rejectLogCount = 0;
+
+            bool checkedHeader = false;
+            char sep = CsvSeparator[0];
+
+            for (int i = 0; i < rawLines.Length; i++)
+            {
+                int lineNumber = i + 1;
+                string line = rawLines[i].Trim('\r', '\n');
+
+                if (line.Trim().Length == 0)
+                {
+                    continue;
+                }
+
+                string[] parts = SplitCsvLine(line, sep, out bool hasUnclosedQuotes);
+
+                if (!checkedHeader)
+                {
+                    checkedHeader = true;
+                    if (!hasUnclosedQuotes && parts.Length > 0 && !int.TryParse(Normalize(parts[0]), out _))
+                    {
+                        continue;
+                    }
+                }
+
+                totalRead++;
+
+                if (hasUnclosedQuotes)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: незакриті подвійні лапки";
+                    continue;
+                }
+
+                if (parts.Length != 9)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: полів {parts.Length} замість 9";
+                    continue;
+                }
+
+                string rawId = Normalize(parts[0]);
+                if (!int.TryParse(rawId, out int parsedId) || parsedId <= 0)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: «{rawId}» не є додатним цілим числом (номер)";
+                    continue;
+                }
+
+                string address = Normalize(parts[1]);
+                if (address.Length < 3 || address.Length > 80 || !IsValidAddress(address))
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: некоректна адреса «{address}»";
+                    continue;
+                }
+
+                string rawRooms = Normalize(parts[2]);
+                if (!int.TryParse(rawRooms, out int rooms) || rooms < 1 || rooms > 20)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: некоректна кількість кімнат «{rawRooms}»";
+                    continue;
+                }
+
+                string rawArea = Normalize(parts[3]);
+                if (!double.TryParse(rawArea, NumberStyles.Float, CultureInfo.InvariantCulture, out double area) || area < 10 || area > 1000)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: некоректна площа «{rawArea}»";
+                    continue;
+                }
+
+                string rawFloor = Normalize(parts[4]);
+                if (!int.TryParse(rawFloor, out int floor) || floor < 1 || floor > 100)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: некоректний поверх «{rawFloor}»";
+                    continue;
+                }
+
+                string rawPrice = Normalize(parts[5]);
+                if (!double.TryParse(rawPrice, NumberStyles.Float, CultureInfo.InvariantCulture, out double price) || price < 500 || price > 500000)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: некоректна ціна «{rawPrice}»";
+                    continue;
+                }
+
+                string rawDate = Normalize(parts[6]);
+                if (!DateTime.TryParseExact(rawDate, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime pubDate)
+                    || pubDate.Year < 1900 || pubDate > DateTime.Today)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: дата «{rawDate}» не існує або поза допустимим діапазоном";
+                    continue;
+                }
+
+                string rawRented = Normalize(parts[7]).ToLower();
+                bool isRented;
+                if (rawRented == "1" || rawRented == "так" || rawRented == "true")
+                {
+                    isRented = true;
+                }
+                else if (rawRented == "0" || rawRented == "ні" || rawRented == "false")
+                {
+                    isRented = false;
+                }
+                else
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: некоректна ознака здачі «{parts[7]}»";
+                    continue;
+                }
+
+                string rawDist = Normalize(parts[8]);
+                if (!int.TryParse(rawDist, out int distId) || FindDistrictIndexById(distIds, distCount, distId) < 0)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: невідомий код району «{rawDist}»";
+                    continue;
+                }
+
+                if (count == capacity)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: сховище заповнене (максимум {capacity} записів)";
+                    continue;
+                }
+
+                ids[count] = nextId;
+                addresses[count] = address;
+                roomsCounts[count] = rooms;
+                areas[count] = area;
+                floors[count] = floor;
+                monthlyPrices[count] = price;
+                publicationDates[count] = pubDate;
+                isRentedFlags[count] = isRented;
+                districtIds[count] = distId;
+
+                count++;
+                nextId++;
+                accepted++;
+            }
+
+            if (accepted > 0)
+            {
+                hasUnsavedChanges = true;
+            }
+
+            Console.WriteLine("=== Звіт про імпорт із CSV ===");
+            Console.WriteLine($"Прочитано рядків: {totalRead}");
+            Console.WriteLine($"Прийнято: {accepted}");
+            Console.WriteLine($"Відкинуто: {rejected}");
+
+            for (int i = 0; i < rejectLogCount; i++)
+            {
+                Console.WriteLine($"  {rejectReasons[i]}");
             }
         }
 
@@ -1126,7 +1407,7 @@ namespace HousingRental
                 {
                     letterCount++;
                 }
-                else if (!char.IsDigit(c) && c != ' ' && c != '.' && c != ',' && c != ';' && c != '-' && c != '/' && c != '\'' && c != '’')
+                else if (!char.IsDigit(c) && c != ' ' && c != '.' && c != ',' && c != ';' && c != '-' && c != '/' && c != '\'' && c != '’' && c != '"')
                 {
                     return false;
                 }
