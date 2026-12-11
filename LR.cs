@@ -336,10 +336,18 @@ namespace HousingRental
                     return;
                 }
 
+                Console.WriteLine("Оберіть режим імпорту:");
+                Console.WriteLine("  1 - Додати прочитані записи до наявних у сховищі");
+                Console.WriteLine("  2 - Замінити все поточне сховище записами з файлу");
+                int mode = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
+                bool replaceExisting = (mode == 2);
+                Console.WriteLine();
+
                 ImportListingsCsv(
                     ids, addresses, roomsCounts, areas, floors,
                     monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                    ref count, ref nextId, capacity, distIds, distCount, ref hasUnsavedChanges);
+                    ref count, ref nextId, capacity, distIds, distCount,
+                    replaceExisting, ref hasUnsavedChanges);
             }
         }
 
@@ -403,7 +411,7 @@ namespace HousingRental
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
             ref int count, ref int nextId, int capacity,
-            int[] distIds, int distCount, ref bool hasUnsavedChanges)
+            int[] distIds, int distCount, bool replaceExisting, ref bool hasUnsavedChanges)
         {
             string path = PathTo("listings.csv");
             string[] rawLines;
@@ -434,9 +442,29 @@ namespace HousingRental
                 return;
             }
 
+            if (replaceExisting)
+            {
+                if (count > 0)
+                {
+                    Console.Write($"Увага: усі поточні оголошення ({count} шт.) буде замінено. Продовжити? (так/ні): ");
+                    string confirm = Normalize(Console.ReadLine()).ToLower();
+                    if (confirm != "так")
+                    {
+                        Console.WriteLine("Імпорт скасовано.");
+                        return;
+                    }
+                }
+
+                count = 0;
+                nextId = 1;
+            }
+
             int totalRead = 0;
             int accepted = 0;
             int rejected = 0;
+            int overflowSkipped = 0;
+            int maxAssignedId = nextId - 1;
+
             string[] rejectReasons = new string[rawLines.Length];
             int rejectLogCount = 0;
 
@@ -562,14 +590,23 @@ namespace HousingRental
                     continue;
                 }
 
-                if (count == capacity)
+                if (count >= capacity)
                 {
-                    rejected++;
-                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: сховище заповнене (максимум {capacity} записів)";
+                    overflowSkipped++;
                     continue;
                 }
 
-                ids[count] = nextId;
+                int assignedId;
+                if (replaceExisting && FindIndexById(ids, count, parsedId) < 0)
+                {
+                    assignedId = parsedId;
+                }
+                else
+                {
+                    assignedId = nextId;
+                }
+
+                ids[count] = assignedId;
                 addresses[count] = address;
                 roomsCounts[count] = rooms;
                 areas[count] = area;
@@ -579,25 +616,39 @@ namespace HousingRental
                 isRentedFlags[count] = isRented;
                 districtIds[count] = distId;
 
+                if (assignedId > maxAssignedId)
+                {
+                    maxAssignedId = assignedId;
+                }
+
+                nextId = maxAssignedId + 1;
                 count++;
-                nextId++;
                 accepted++;
             }
 
-            if (accepted > 0)
+            if (accepted > 0 || replaceExisting)
             {
                 hasUnsavedChanges = true;
             }
 
+            Console.WriteLine();
             Console.WriteLine("=== Звіт про імпорт із CSV ===");
-            Console.WriteLine($"Прочитано рядків: {totalRead}");
-            Console.WriteLine($"Прийнято: {accepted}");
-            Console.WriteLine($"Відкинуто: {rejected}");
+            Console.WriteLine($"Режим: {(replaceExisting ? "заміна сховища" : "додавання до наявних записів")}");
+            Console.WriteLine($"Прочитано рядків (без заголовка): {totalRead}");
+            Console.WriteLine($"Прийнято до сховища: {accepted}");
+            Console.WriteLine($"Відкинуто через помилки: {rejected}");
 
             for (int i = 0; i < rejectLogCount; i++)
             {
                 Console.WriteLine($"  {rejectReasons[i]}");
             }
+
+            if (overflowSkipped > 0)
+            {
+                Console.WriteLine($"Увага (переповнення сховища на {capacity} записів): не вмістилося коректних рядків — {overflowSkipped}.");
+            }
+
+            Console.WriteLine($"Усього записів у сховищі зараз: {count} із {capacity}.");
         }
 
         static bool SaveDistricts(int[] distIds, string[] distNames, bool[] distActive, int distCount)
