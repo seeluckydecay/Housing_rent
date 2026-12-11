@@ -36,8 +36,6 @@ namespace HousingRental
             int distCount = 0;
             int nextDistId = 1;
 
-            SeedDefaultDistricts(distIds, distNames, distActive, ref distCount, ref nextDistId, DistrictCapacity);
-
             const int UserCapacity = 50;
 
             int[] userIds = new int[UserCapacity];
@@ -50,13 +48,13 @@ namespace HousingRental
             int userCount = 0;
             int nextUserId = 1;
 
-            EnsureDefaultAdmin(userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
-
             Console.WriteLine($"Каталог збереження файлів даних: {AppContext.BaseDirectory}");
-            LoadListings(
-                ids, addresses, roomsCounts, areas, floors,
-                monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                ref count, ref nextId, Capacity);
+            LoadAllData(
+                ids, addresses, roomsCounts, areas, floors, monthlyPrices,
+                publicationDates, isRentedFlags, districtIds, ref count, ref nextId, Capacity,
+                distIds, distNames, distActive, ref distCount, ref nextDistId, DistrictCapacity,
+                userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity,
+                isStartup: true);
             Console.WriteLine();
 
             bool appRunning = true;
@@ -130,17 +128,27 @@ namespace HousingRental
                             Pause();
                             break;
                         case "7":
-                            SaveListings(
-                                ids, addresses, roomsCounts, areas, floors,
-                                monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                                count);
+                            SaveAllData(
+                                ids, addresses, roomsCounts, areas, floors, monthlyPrices,
+                                publicationDates, isRentedFlags, districtIds, count,
+                                distIds, distNames, distActive, distCount,
+                                userIds, logins, hashes, fullNames, roles, userActive, userCount);
                             Pause();
                             break;
                         case "8":
-                            LoadListings(
-                                ids, addresses, roomsCounts, areas, floors,
-                                monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                                ref count, ref nextId, Capacity);
+                            if (IsAdmin(currentRole))
+                            {
+                                LoadAllData(
+                                    ids, addresses, roomsCounts, areas, floors, monthlyPrices,
+                                    publicationDates, isRentedFlags, districtIds, ref count, ref nextId, Capacity,
+                                    distIds, distNames, distActive, ref distCount, ref nextDistId, DistrictCapacity,
+                                    userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity,
+                                    isStartup: false);
+                            }
+                            else
+                            {
+                                Console.WriteLine("Відмовлено в доступі: завантаження даних із файлів доступне лише адміністратору.");
+                            }
                             Pause();
                             break;
                         case "9": ShowNotImplemented(); Pause(); break;
@@ -193,6 +201,171 @@ namespace HousingRental
         static string PathTo(string name)
         {
             return Path.Combine(AppContext.BaseDirectory, name);
+        }
+
+        static bool SaveDistricts(int[] distIds, string[] distNames, bool[] distActive, int distCount)
+        {
+            string path = PathTo("districts.txt");
+            string[] lines = new string[distCount];
+
+            for (int i = 0; i < distCount; i++)
+            {
+                string safeName = distNames[i].Replace(";", ",");
+                lines[i] = distIds[i] + ";" + safeName + ";" + (distActive[i] ? "1" : "0");
+            }
+
+            try
+            {
+                File.WriteAllLines(path, lines, Encoding.UTF8);
+                Console.WriteLine($"Збережено районів: {distCount} ({path}).");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти довідник районів: {e.Message}");
+                return false;
+            }
+        }
+
+        static bool LoadDistricts(
+            int[] distIds, string[] distNames, bool[] distActive,
+            ref int distCount, ref int nextDistId, int capacity)
+        {
+            string path = PathTo("districts.txt");
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл районів (districts.txt) не знайдено.");
+                distCount = 0;
+                return false;
+            }
+
+            try
+            {
+                string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+                distCount = 0;
+                int maxId = 0;
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i].Trim().Length == 0) continue;
+                    if (distCount == capacity) break;
+
+                    string[] parts = lines[i].Split(';');
+                    if (parts.Length != 3) continue;
+
+                    if (!int.TryParse(parts[0], out int id)) continue;
+                    string name = Normalize(parts[1]);
+                    if (name.Length < 2) continue;
+                    bool active = (parts[2] == "1" || string.Equals(parts[2], "true", StringComparison.OrdinalIgnoreCase));
+
+                    distIds[distCount] = id;
+                    distNames[distCount] = name;
+                    distActive[distCount] = active;
+
+                    if (id > maxId) maxId = id;
+                    distCount++;
+                }
+
+                nextDistId = maxId + 1;
+                Console.WriteLine($"Завантажено районів: {distCount}.");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати файл районів: {e.Message}");
+                return false;
+            }
+        }
+
+        static bool SaveUsers(
+            int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+            string[] roles, bool[] userActive, int userCount)
+        {
+            string path = PathTo("users.txt");
+            string[] lines = new string[userCount];
+
+            for (int i = 0; i < userCount; i++)
+            {
+                string safeLogin = logins[i].Replace(";", "_");
+                string safeFullName = fullNames[i].Replace(";", ",");
+                string safeRole = roles[i].Replace(";", "_");
+
+                lines[i] = userIds[i] + ";"
+                    + safeLogin + ";"
+                    + hashes[i] + ";"
+                    + safeFullName + ";"
+                    + safeRole + ";"
+                    + (userActive[i] ? "1" : "0");
+            }
+
+            try
+            {
+                File.WriteAllLines(path, lines, Encoding.UTF8);
+                Console.WriteLine($"Збережено користувачів: {userCount} ({path}).");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти користувачів: {e.Message}");
+                return false;
+            }
+        }
+
+        static bool LoadUsers(
+            int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+            string[] roles, bool[] userActive,
+            ref int userCount, ref int nextUserId, int capacity)
+        {
+            string path = PathTo("users.txt");
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл користувачів (users.txt) не знайдено.");
+                userCount = 0;
+                return false;
+            }
+
+            try
+            {
+                string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+                userCount = 0;
+                int maxId = 0;
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i].Trim().Length == 0) continue;
+                    if (userCount == capacity) break;
+
+                    string[] parts = lines[i].Split(';');
+                    if (parts.Length != 6) continue;
+
+                    if (!int.TryParse(parts[0], out int id)) continue;
+                    string login = Normalize(parts[1]);
+                    if (login.Length < 3) continue;
+                    if (!int.TryParse(parts[2], out int hash)) continue;
+                    string fullName = Normalize(parts[3]);
+                    string role = Normalize(parts[4]);
+                    bool active = (parts[5] == "1" || string.Equals(parts[5], "true", StringComparison.OrdinalIgnoreCase));
+
+                    userIds[userCount] = id;
+                    logins[userCount] = login;
+                    hashes[userCount] = hash;
+                    fullNames[userCount] = fullName;
+                    roles[userCount] = role;
+                    userActive[userCount] = active;
+
+                    if (id > maxId) maxId = id;
+                    userCount++;
+                }
+
+                nextUserId = maxId + 1;
+                Console.WriteLine($"Завантажено користувачів: {userCount}.");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати файл користувачів: {e.Message}");
+                return false;
+            }
         }
 
         static bool SaveListings(
@@ -292,6 +465,62 @@ namespace HousingRental
                 Console.WriteLine($"Не вдалося прочитати файл оголошень: {e.Message}");
                 return false;
             }
+        }
+
+        static void SaveAllData(
+            int[] ids, string[] addresses, int[] roomsCounts, double[] areas, int[] floors,
+            double[] monthlyPrices, DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds, int count,
+            int[] distIds, string[] distNames, bool[] distActive, int distCount,
+            int[] userIds, string[] logins, int[] hashes, string[] fullNames, string[] roles, bool[] userActive, int userCount)
+        {
+            Console.WriteLine("=== Збереження всіх даних у файли ===");
+            bool okDist = SaveDistricts(distIds, distNames, distActive, distCount);
+            bool okUsers = SaveUsers(userIds, logins, hashes, fullNames, roles, userActive, userCount);
+            bool okListings = SaveListings(
+                ids, addresses, roomsCounts, areas, floors,
+                monthlyPrices, publicationDates, isRentedFlags, districtIds, count);
+
+            if (okDist && okUsers && okListings)
+            {
+                Console.WriteLine("Усі три сутності успішно збережено.");
+            }
+            else
+            {
+                Console.WriteLine("Увага: під час збереження виникли помилки.");
+            }
+        }
+
+        static void LoadAllData(
+            int[] ids, string[] addresses, int[] roomsCounts, double[] areas, int[] floors,
+            double[] monthlyPrices, DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
+            ref int count, ref int nextId, int capacity,
+            int[] distIds, string[] distNames, bool[] distActive, ref int distCount, ref int nextDistId, int distCapacity,
+            int[] userIds, string[] logins, int[] hashes, string[] fullNames, string[] roles, bool[] userActive,
+            ref int userCount, ref int nextUserId, int userCapacity, bool isStartup)
+        {
+            if (!isStartup)
+            {
+                Console.WriteLine("=== Завантаження всіх даних із файлів ===");
+            }
+
+            bool distLoaded = LoadDistricts(distIds, distNames, distActive, ref distCount, ref nextDistId, distCapacity);
+            if (!distLoaded && distCount == 0)
+            {
+                SeedDefaultDistricts(distIds, distNames, distActive, ref distCount, ref nextDistId, distCapacity);
+                Console.WriteLine("Створено початковий довідник районів.");
+            }
+
+            bool usersLoaded = LoadUsers(userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, userCapacity);
+            if (!usersLoaded || userCount == 0)
+            {
+                EnsureDefaultAdmin(userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, userCapacity);
+                Console.WriteLine("Створено обліковий запис адміністратора за замовчуванням (admin / admin123).");
+            }
+
+            LoadListings(
+                ids, addresses, roomsCounts, areas, floors,
+                monthlyPrices, publicationDates, isRentedFlags, districtIds,
+                ref count, ref nextId, capacity);
         }
 
         static bool IsAdmin(string role)
@@ -545,7 +774,7 @@ namespace HousingRental
             Console.WriteLine("1 - Показати всі оголошення");
             Console.WriteLine("3 - Знайти за умовою (текст у полях / діапазон ціни)");
             Console.WriteLine("6 - Зведена таблиця (райони / кількість кімнат)");
-            Console.WriteLine("7 - Зберегти оголошення у файл");
+            Console.WriteLine("7 - Зберегти всі дані у файли");
             Console.WriteLine("11 - Довідка про систему та сутність");
             Console.WriteLine("12 - Підсумки по оголошеннях");
             Console.WriteLine("14 - Дослід із кодами символів та обсягом у UTF-8");
@@ -557,7 +786,7 @@ namespace HousingRental
                 Console.WriteLine("2 - Додати оголошення");
                 Console.WriteLine("4 - Змінити оголошення");
                 Console.WriteLine("5 - Видалити оголошення");
-                Console.WriteLine("8 - Завантажити оголошення з файлу");
+                Console.WriteLine("8 - Завантажити дані з файлів");
                 Console.WriteLine("10 - Заповнити тестовими оголошеннями");
                 Console.WriteLine("13 - Довідник районів (перегляд / додавання / вимкнення)");
             }
@@ -1747,6 +1976,7 @@ namespace HousingRental
         {
             Console.WriteLine("Тема проєкту: Оренда житла (Варіант №27)");
             Console.WriteLine("Сутності: Користувач, Оголошення (головна), Район (довідник).");
+            Console.WriteLine("Файли даних: districts.txt, users.txt, listings.txt.");
             Console.WriteLine("Обліковий запис адміністратора за замовчуванням: логін admin, пароль admin123.");
             Console.WriteLine("Підсумкова величина: середня ціна за квадратний метр по районах.");
         }
