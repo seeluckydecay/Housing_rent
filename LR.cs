@@ -149,19 +149,12 @@ namespace HousingRental
                             Pause();
                             break;
                         case "8":
-                            if (IsAdmin(currentRole))
-                            {
-                                LoadAllData(
-                                    ids, addresses, roomsCounts, areas, floors, monthlyPrices,
-                                    publicationDates, isRentedFlags, districtIds, ref count, ref nextId, Capacity,
-                                    distIds, distNames, distActive, ref distCount, ref nextDistId, DistrictCapacity,
-                                    userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity,
-                                    ref hasUnsavedChanges, isStartup: false);
-                            }
-                            else
-                            {
-                                Console.WriteLine("Відмовлено в доступі: завантаження даних із файлів доступне лише адміністратору.");
-                            }
+                            HandleReloadFromFiles(
+                                ids, addresses, roomsCounts, areas, floors, monthlyPrices,
+                                publicationDates, isRentedFlags, districtIds, ref count, ref nextId, Capacity,
+                                distIds, distNames, distActive, ref distCount, ref nextDistId, DistrictCapacity,
+                                userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity,
+                                ref hasUnsavedChanges, currentRole);
                             Pause();
                             break;
                         case "9": ShowNotImplemented(); Pause(); break;
@@ -549,6 +542,40 @@ namespace HousingRental
                 ref count, ref nextId, capacity);
 
             hasUnsavedChanges = false;
+        }
+
+        static void HandleReloadFromFiles(
+            int[] ids, string[] addresses, int[] roomsCounts, double[] areas, int[] floors,
+            double[] monthlyPrices, DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
+            ref int count, ref int nextId, int capacity,
+            int[] distIds, string[] distNames, bool[] distActive, ref int distCount, ref int nextDistId, int distCapacity,
+            int[] userIds, string[] logins, int[] hashes, string[] fullNames, string[] roles, bool[] userActive,
+            ref int userCount, ref int nextUserId, int userCapacity,
+            ref bool hasUnsavedChanges, string currentRole)
+        {
+            if (!IsAdmin(currentRole))
+            {
+                Console.WriteLine("Відмовлено в доступі: перезавантаження файлів доступне лише адміністратору.");
+                return;
+            }
+
+            if (hasUnsavedChanges)
+            {
+                Console.Write("Увага: є незбережені зміни, які буде втрачено. Продовжити завантаження? (так/ні): ");
+                string confirm = Normalize(Console.ReadLine()).ToLower();
+                if (confirm != "так")
+                {
+                    Console.WriteLine("Завантаження скасовано.");
+                    return;
+                }
+            }
+
+            LoadAllData(
+                ids, addresses, roomsCounts, areas, floors, monthlyPrices,
+                publicationDates, isRentedFlags, districtIds, ref count, ref nextId, capacity,
+                distIds, distNames, distActive, ref distCount, ref nextDistId, distCapacity,
+                userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, userCapacity,
+                ref hasUnsavedChanges, isStartup: false);
         }
 
         static bool ConfirmExitWithSave(
