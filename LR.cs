@@ -48,13 +48,15 @@ namespace HousingRental
             int userCount = 0;
             int nextUserId = 1;
 
+            bool hasUnsavedChanges = false;
+
             Console.WriteLine($"Каталог збереження файлів даних: {AppContext.BaseDirectory}");
             LoadAllData(
                 ids, addresses, roomsCounts, areas, floors, monthlyPrices,
                 publicationDates, isRentedFlags, districtIds, ref count, ref nextId, Capacity,
                 distIds, distNames, distActive, ref distCount, ref nextDistId, DistrictCapacity,
                 userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity,
-                isStartup: true);
+                ref hasUnsavedChanges, isStartup: true);
             Console.WriteLine();
 
             bool appRunning = true;
@@ -63,10 +65,20 @@ namespace HousingRental
             {
                 int currentUserIndex = AuthenticateUser(
                     userIds, logins, hashes, fullNames, roles, userActive,
-                    ref userCount, ref nextUserId, UserCapacity);
+                    ref userCount, ref nextUserId, UserCapacity, ref hasUnsavedChanges);
 
                 if (currentUserIndex == -1)
                 {
+                    if (!ConfirmExitWithSave(
+                        ids, addresses, roomsCounts, areas, floors, monthlyPrices,
+                        publicationDates, isRentedFlags, districtIds, count,
+                        distIds, distNames, distActive, distCount,
+                        userIds, logins, hashes, fullNames, roles, userActive, userCount,
+                        ref hasUnsavedChanges))
+                    {
+                        continue;
+                    }
+
                     appRunning = false;
                     ShowGoodbye();
                     break;
@@ -77,7 +89,7 @@ namespace HousingRental
                 while (sessionActive)
                 {
                     string currentRole = roles[currentUserIndex];
-                    ShowRoleMenu(logins[currentUserIndex], fullNames[currentUserIndex], currentRole);
+                    ShowRoleMenu(logins[currentUserIndex], fullNames[currentUserIndex], currentRole, hasUnsavedChanges);
                     string choice = Normalize(Console.ReadLine());
                     Console.WriteLine();
 
@@ -96,7 +108,7 @@ namespace HousingRental
                                 monthlyPrices, publicationDates, isRentedFlags, districtIds,
                                 ref count, ref nextId, Capacity,
                                 distIds, distNames, distActive, distCount,
-                                currentRole);
+                                currentRole, ref hasUnsavedChanges);
                             Pause();
                             break;
                         case "3":
@@ -111,14 +123,14 @@ namespace HousingRental
                                 ids, addresses, roomsCounts, areas, floors,
                                 monthlyPrices, publicationDates, isRentedFlags, districtIds,
                                 count, distIds, distNames, distActive, distCount,
-                                currentRole);
+                                currentRole, ref hasUnsavedChanges);
                             Pause();
                             break;
                         case "5":
                             DeleteListing(
                                 ids, addresses, roomsCounts, areas, floors,
                                 monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                                ref count, currentRole);
+                                ref count, currentRole, ref hasUnsavedChanges);
                             Pause();
                             break;
                         case "6":
@@ -132,7 +144,8 @@ namespace HousingRental
                                 ids, addresses, roomsCounts, areas, floors, monthlyPrices,
                                 publicationDates, isRentedFlags, districtIds, count,
                                 distIds, distNames, distActive, distCount,
-                                userIds, logins, hashes, fullNames, roles, userActive, userCount);
+                                userIds, logins, hashes, fullNames, roles, userActive, userCount,
+                                ref hasUnsavedChanges);
                             Pause();
                             break;
                         case "8":
@@ -143,7 +156,7 @@ namespace HousingRental
                                     publicationDates, isRentedFlags, districtIds, ref count, ref nextId, Capacity,
                                     distIds, distNames, distActive, ref distCount, ref nextDistId, DistrictCapacity,
                                     userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity,
-                                    isStartup: false);
+                                    ref hasUnsavedChanges, isStartup: false);
                             }
                             else
                             {
@@ -156,7 +169,7 @@ namespace HousingRental
                             SeedDemoListings(
                                 ids, addresses, roomsCounts, areas, floors,
                                 monthlyPrices, publicationDates, isRentedFlags, districtIds,
-                                ref count, ref nextId, Capacity, currentRole);
+                                ref count, ref nextId, Capacity, currentRole, ref hasUnsavedChanges);
                             Pause();
                             break;
                         case "11": ShowAbout(); Pause(); break;
@@ -168,7 +181,7 @@ namespace HousingRental
                             HandleDistrictsMenu(
                                 distIds, distNames, distActive,
                                 ref distCount, ref nextDistId, DistrictCapacity,
-                                currentRole);
+                                currentRole, ref hasUnsavedChanges);
                             Pause();
                             break;
                         case "14":
@@ -176,7 +189,7 @@ namespace HousingRental
                             Pause();
                             break;
                         case "15":
-                            ChangePassword(hashes, currentUserIndex);
+                            ChangePassword(hashes, currentUserIndex, ref hasUnsavedChanges);
                             Pause();
                             break;
                         case "99":
@@ -185,6 +198,16 @@ namespace HousingRental
                             Pause();
                             break;
                         case "0":
+                            if (!ConfirmExitWithSave(
+                                ids, addresses, roomsCounts, areas, floors, monthlyPrices,
+                                publicationDates, isRentedFlags, districtIds, count,
+                                distIds, distNames, distActive, distCount,
+                                userIds, logins, hashes, fullNames, roles, userActive, userCount,
+                                ref hasUnsavedChanges))
+                            {
+                                Pause();
+                                break;
+                            }
                             sessionActive = false;
                             appRunning = false;
                             ShowGoodbye();
@@ -471,7 +494,8 @@ namespace HousingRental
             int[] ids, string[] addresses, int[] roomsCounts, double[] areas, int[] floors,
             double[] monthlyPrices, DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds, int count,
             int[] distIds, string[] distNames, bool[] distActive, int distCount,
-            int[] userIds, string[] logins, int[] hashes, string[] fullNames, string[] roles, bool[] userActive, int userCount)
+            int[] userIds, string[] logins, int[] hashes, string[] fullNames, string[] roles, bool[] userActive, int userCount,
+            ref bool hasUnsavedChanges)
         {
             Console.WriteLine("=== Збереження всіх даних у файли ===");
             bool okDist = SaveDistricts(distIds, distNames, distActive, distCount);
@@ -482,6 +506,7 @@ namespace HousingRental
 
             if (okDist && okUsers && okListings)
             {
+                hasUnsavedChanges = false;
                 Console.WriteLine("Усі три сутності успішно збережено.");
             }
             else
@@ -496,7 +521,8 @@ namespace HousingRental
             ref int count, ref int nextId, int capacity,
             int[] distIds, string[] distNames, bool[] distActive, ref int distCount, ref int nextDistId, int distCapacity,
             int[] userIds, string[] logins, int[] hashes, string[] fullNames, string[] roles, bool[] userActive,
-            ref int userCount, ref int nextUserId, int userCapacity, bool isStartup)
+            ref int userCount, ref int nextUserId, int userCapacity,
+            ref bool hasUnsavedChanges, bool isStartup)
         {
             if (!isStartup)
             {
@@ -521,6 +547,45 @@ namespace HousingRental
                 ids, addresses, roomsCounts, areas, floors,
                 monthlyPrices, publicationDates, isRentedFlags, districtIds,
                 ref count, ref nextId, capacity);
+
+            hasUnsavedChanges = false;
+        }
+
+        static bool ConfirmExitWithSave(
+            int[] ids, string[] addresses, int[] roomsCounts, double[] areas, int[] floors,
+            double[] monthlyPrices, DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds, int count,
+            int[] distIds, string[] distNames, bool[] distActive, int distCount,
+            int[] userIds, string[] logins, int[] hashes, string[] fullNames, string[] roles, bool[] userActive, int userCount,
+            ref bool hasUnsavedChanges)
+        {
+            if (!hasUnsavedChanges)
+            {
+                return true;
+            }
+
+            Console.WriteLine("У вас є незбережені зміни у даних.");
+            Console.Write("Зберегти зміни перед виходом? (так / ні / скасувати): ");
+            string answer = Normalize(Console.ReadLine()).ToLower();
+
+            if (answer == "так")
+            {
+                SaveAllData(
+                    ids, addresses, roomsCounts, areas, floors, monthlyPrices,
+                    publicationDates, isRentedFlags, districtIds, count,
+                    distIds, distNames, distActive, distCount,
+                    userIds, logins, hashes, fullNames, roles, userActive, userCount,
+                    ref hasUnsavedChanges);
+                return true;
+            }
+
+            if (answer == "ні")
+            {
+                Console.WriteLine("Вихід без збереження змін.");
+                return true;
+            }
+
+            Console.WriteLine("Вихід скасовано.");
+            return false;
         }
 
         static bool IsAdmin(string role)
@@ -593,7 +658,8 @@ namespace HousingRental
         static int AuthenticateUser(
             int[] userIds, string[] logins, int[] hashes, string[] fullNames,
             string[] roles, bool[] userActive,
-            ref int userCount, ref int nextUserId, int userCapacity)
+            ref int userCount, ref int nextUserId, int userCapacity,
+            ref bool hasUnsavedChanges)
         {
             while (true)
             {
@@ -621,7 +687,7 @@ namespace HousingRental
                 {
                     Register(
                         userIds, logins, hashes, fullNames, roles, userActive,
-                        ref userCount, ref nextUserId, userCapacity);
+                        ref userCount, ref nextUserId, userCapacity, ref hasUnsavedChanges);
                     Pause();
                 }
                 else if (choice == "3")
@@ -664,7 +730,8 @@ namespace HousingRental
         static bool Register(
             int[] userIds, string[] logins, int[] hashes, string[] fullNames,
             string[] roles, bool[] userActive,
-            ref int userCount, ref int nextUserId, int userCapacity)
+            ref int userCount, ref int nextUserId, int userCapacity,
+            ref bool hasUnsavedChanges)
         {
             if (userCount == userCapacity)
             {
@@ -706,6 +773,7 @@ namespace HousingRental
 
             userCount++;
             nextUserId++;
+            hasUnsavedChanges = true;
 
             Console.WriteLine($"Користувача «{login}» створено з роллю «користувач». Тепер ви можете увійти.");
             return true;
@@ -739,7 +807,7 @@ namespace HousingRental
             return -1;
         }
 
-        static void ChangePassword(int[] hashes, int currentUserIndex)
+        static void ChangePassword(int[] hashes, int currentUserIndex, ref bool hasUnsavedChanges)
         {
             Console.WriteLine("=== Зміна пароля ===");
             string currentPassword = ReadPassword("Введіть поточний пароль: ");
@@ -765,12 +833,14 @@ namespace HousingRental
             }
 
             hashes[currentUserIndex] = PasswordHash(newPassword1);
+            hasUnsavedChanges = true;
             Console.WriteLine("Пароль успішно змінено.");
         }
 
-        static void ShowRoleMenu(string login, string fullName, string role)
+        static void ShowRoleMenu(string login, string fullName, string role, bool hasUnsavedChanges)
         {
-            Console.WriteLine($"=== Оренда житла | {fullName} ({login}) | Роль: {role} ===");
+            string dirtyMark = hasUnsavedChanges ? " [є незбережені зміни]" : "";
+            Console.WriteLine($"=== Оренда житла | {fullName} ({login}) | Роль: {role}{dirtyMark} ===");
             Console.WriteLine("1 - Показати всі оголошення");
             Console.WriteLine("3 - Знайти за умовою (текст у полях / діапазон ціни)");
             Console.WriteLine("6 - Зведена таблиця (райони / кількість кімнат)");
@@ -1140,7 +1210,7 @@ namespace HousingRental
         static void HandleDistrictsMenu(
             int[] distIds, string[] distNames, bool[] distActive,
             ref int distCount, ref int nextDistId, int capacity,
-            string currentRole)
+            string currentRole, ref bool hasUnsavedChanges)
         {
             if (!IsAdmin(currentRole))
             {
@@ -1161,11 +1231,11 @@ namespace HousingRental
             }
             else if (action == 2)
             {
-                AddDistrict(distIds, distNames, distActive, ref distCount, ref nextDistId, capacity, currentRole);
+                AddDistrict(distIds, distNames, distActive, ref distCount, ref nextDistId, capacity, currentRole, ref hasUnsavedChanges);
             }
             else
             {
-                DeactivateDistrict(distIds, distNames, distActive, distCount, currentRole);
+                DeactivateDistrict(distIds, distNames, distActive, distCount, currentRole, ref hasUnsavedChanges);
             }
         }
 
@@ -1190,7 +1260,7 @@ namespace HousingRental
         static void AddDistrict(
             int[] distIds, string[] distNames, bool[] distActive,
             ref int distCount, ref int nextDistId, int capacity,
-            string currentRole)
+            string currentRole, ref bool hasUnsavedChanges)
         {
             if (!IsAdmin(currentRole))
             {
@@ -1221,12 +1291,14 @@ namespace HousingRental
 
             distCount++;
             nextDistId++;
+            hasUnsavedChanges = true;
 
             Console.WriteLine($"Додано район №{distIds[distCount - 1]} «{name}».");
         }
 
         static void DeactivateDistrict(
-            int[] distIds, string[] distNames, bool[] distActive, int distCount, string currentRole)
+            int[] distIds, string[] distNames, bool[] distActive, int distCount,
+            string currentRole, ref bool hasUnsavedChanges)
         {
             if (!IsAdmin(currentRole))
             {
@@ -1259,6 +1331,7 @@ namespace HousingRental
             }
 
             distActive[index] = false;
+            hasUnsavedChanges = true;
             Console.WriteLine($"Район №{id} («{distNames[index]}») вимкнено.");
         }
 
@@ -1458,7 +1531,7 @@ namespace HousingRental
             int[] ids, string[] addresses, int[] roomsCounts,
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
-            ref int count, string currentRole)
+            ref int count, string currentRole, ref bool hasUnsavedChanges)
         {
             if (!IsAdmin(currentRole))
             {
@@ -1503,6 +1576,7 @@ namespace HousingRental
             }
 
             count--;
+            hasUnsavedChanges = true;
             Console.WriteLine($"Оголошення №{id} видалено. Лишилося записів: {count}.");
         }
 
@@ -1511,7 +1585,7 @@ namespace HousingRental
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
             int count, int[] distIds, string[] distNames, bool[] distActive, int distCount,
-            string currentRole)
+            string currentRole, ref bool hasUnsavedChanges)
         {
             if (!IsAdmin(currentRole))
             {
@@ -1534,6 +1608,7 @@ namespace HousingRental
                 return;
             }
 
+            bool changed = false;
             Console.WriteLine($"\nРедагування оголошення №{ids[index]} (натисніть Enter, щоб залишити поле без змін):");
 
             while (true)
@@ -1544,6 +1619,7 @@ namespace HousingRental
                 if (normalizedAddress.Length >= 3 && normalizedAddress.Length <= 80 && IsValidAddress(normalizedAddress))
                 {
                     addresses[index] = normalizedAddress;
+                    changed = true;
                     break;
                 }
                 Console.WriteLine("Помилка: введіть коректну адресу (3 - 80 символів) або порожній Enter.");
@@ -1557,6 +1633,7 @@ namespace HousingRental
                 if (int.TryParse(roomsInput, out int newRooms) && newRooms >= 1 && newRooms <= 20)
                 {
                     roomsCounts[index] = newRooms;
+                    changed = true;
                     break;
                 }
                 Console.WriteLine("Помилка: потрібне ціле число від 1 до 20 або порожній Enter.");
@@ -1570,6 +1647,7 @@ namespace HousingRental
                 if (double.TryParse(areaInput, out double newArea) && newArea >= 10 && newArea <= 1000)
                 {
                     areas[index] = newArea;
+                    changed = true;
                     break;
                 }
                 Console.WriteLine("Помилка: потрібне число від 10 до 1000 або порожній Enter.");
@@ -1583,6 +1661,7 @@ namespace HousingRental
                 if (int.TryParse(floorInput, out int newFloor) && newFloor >= 1 && newFloor <= 100)
                 {
                     floors[index] = newFloor;
+                    changed = true;
                     break;
                 }
                 Console.WriteLine("Помилка: потрібне ціле число від 1 до 100 або порожній Enter.");
@@ -1596,6 +1675,7 @@ namespace HousingRental
                 if (double.TryParse(priceInput, out double newPrice) && newPrice >= 500 && newPrice <= 500000)
                 {
                     monthlyPrices[index] = newPrice;
+                    changed = true;
                     break;
                 }
                 Console.WriteLine("Помилка: потрібне число від 500 до 500000 або порожній Enter.");
@@ -1610,6 +1690,7 @@ namespace HousingRental
                     && newDate.Year >= 1900 && newDate <= DateTime.Today)
                 {
                     publicationDates[index] = newDate;
+                    changed = true;
                     break;
                 }
                 Console.WriteLine("Помилка: введіть дату у форматі дд.мм.рррр або порожній Enter.");
@@ -1621,8 +1702,8 @@ namespace HousingRental
                 Console.Write($"Чи здано зараз [{currentRented}]: ");
                 string rentedInput = Normalize(Console.ReadLine()).ToLower();
                 if (rentedInput.Length == 0) break;
-                if (rentedInput == "так") { isRentedFlags[index] = true; break; }
-                if (rentedInput == "ні") { isRentedFlags[index] = false; break; }
+                if (rentedInput == "так") { isRentedFlags[index] = true; changed = true; break; }
+                if (rentedInput == "ні") { isRentedFlags[index] = false; changed = true; break; }
                 Console.WriteLine("Помилка: введіть «так», «ні» або порожній Enter.");
             }
 
@@ -1644,12 +1725,14 @@ namespace HousingRental
                     if (dIdx >= 0 && distActive[dIdx])
                     {
                         districtIds[index] = newDistrict;
+                        changed = true;
                         break;
                     }
                 }
                 Console.WriteLine("Помилка: оберіть код активного району зі списку або натисніть Enter.");
             }
 
+            if (changed) hasUnsavedChanges = true;
             Console.WriteLine($"\nОголошення №{ids[index]} успішно оновлено.");
         }
 
@@ -1820,7 +1903,7 @@ namespace HousingRental
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
             ref int count, ref int nextId, int capacity,
             int[] distIds, string[] distNames, bool[] distActive, int distCount,
-            string currentRole)
+            string currentRole, ref bool hasUnsavedChanges)
         {
             if (!IsAdmin(currentRole))
             {
@@ -1861,6 +1944,7 @@ namespace HousingRental
 
             count++;
             nextId++;
+            hasUnsavedChanges = true;
 
             Console.WriteLine($"\nДодано оголошення №{ids[count - 1]}. Усього записів: {count}.");
         }
@@ -1869,7 +1953,8 @@ namespace HousingRental
             int[] ids, string[] addresses, int[] roomsCounts,
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
-            ref int count, ref int nextId, int capacity, string currentRole)
+            ref int count, ref int nextId, int capacity, string currentRole,
+            ref bool hasUnsavedChanges)
         {
             if (!IsAdmin(currentRole))
             {
@@ -1922,6 +2007,7 @@ namespace HousingRental
                 added++;
             }
 
+            if (added > 0) hasUnsavedChanges = true;
             Console.WriteLine($"Додано тестових оголошень: {added}. Усього записів у сховищі: {count}.");
         }
 
