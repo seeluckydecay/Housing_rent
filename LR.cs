@@ -91,7 +91,8 @@ namespace HousingRental
                 while (sessionActive)
                 {
                     string currentRole = roles[currentUserIndex];
-                    ShowRoleMenu(logins[currentUserIndex], fullNames[currentUserIndex], currentRole, hasUnsavedChanges);
+                    string currentLogin = logins[currentUserIndex];
+                    ShowRoleMenu(currentLogin, fullNames[currentUserIndex], currentRole, hasUnsavedChanges);
                     string choice = Normalize(Console.ReadLine());
                     Console.WriteLine();
 
@@ -164,7 +165,8 @@ namespace HousingRental
                                 ids, addresses, roomsCounts, areas, floors,
                                 monthlyPrices, publicationDates, isRentedFlags, districtIds,
                                 ref count, ref nextId, Capacity,
-                                distIds, distCount, currentRole, ref hasUnsavedChanges);
+                                distIds, distNames, distActive, ref distCount, ref nextDistId, DistrictCapacity,
+                                currentRole, currentLogin, ref hasUnsavedChanges);
                             Pause();
                             break;
                         case "10":
@@ -195,7 +197,7 @@ namespace HousingRental
                             Pause();
                             break;
                         case "99":
-                            Console.WriteLine($"Вихід із облікового запису «{logins[currentUserIndex]}».");
+                            Console.WriteLine($"Вихід із облікового запису «{currentLogin}».");
                             sessionActive = false;
                             Pause();
                             break;
@@ -309,17 +311,47 @@ namespace HousingRental
             return fields;
         }
 
+        static void AppendImportLog(
+            string entityName, string fileName, string actorLogin, string modeDesc,
+            int totalRead, int accepted, int updated, int duplicatesSkipped,
+            int rejected, int overflowSkipped, string[] rejectReasons, int rejectLogCount)
+        {
+            string logPath = PathTo("import_log.txt");
+            try
+            {
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine($"[{DateTime.Now:dd.MM.yyyy HH:mm:ss}] Сутність: {entityName} | Файл: {fileName} | Користувач: {actorLogin}");
+                sb.AppendLine($"  Режим: {modeDesc}");
+                sb.AppendLine($"  Прочитано: {totalRead} | Додано: {accepted} | Оновлено: {updated} | Пропущено дублікатів: {duplicatesSkipped} | Відкинуто з помилками: {rejected} | Переповнення: {overflowSkipped}");
+                for (int i = 0; i < rejectLogCount; i++)
+                {
+                    sb.AppendLine($"    - {rejectReasons[i]}");
+                }
+                sb.AppendLine(new string('-', 72));
+                File.AppendAllText(logPath, sb.ToString(), new UTF8Encoding(true));
+                Console.WriteLine($"Протокол імпорту збережено у файл: {logPath}");
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Попередження: не вдалося записати протокол у import_log.txt ({e.Message}).");
+            }
+        }
+
         static void HandleCsvMenu(
             int[] ids, string[] addresses, int[] roomsCounts,
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
             ref int count, ref int nextId, int capacity,
-            int[] distIds, int distCount, string currentRole, ref bool hasUnsavedChanges)
+            int[] distIds, string[] distNames, bool[] distActive,
+            ref int distCount, ref int nextDistId, int distCapacity,
+            string currentRole, string currentLogin, ref bool hasUnsavedChanges)
         {
             Console.WriteLine("=== Обмін даними у форматі CSV ===");
             Console.WriteLine("  1 - Експортувати оголошення у CSV (listings.csv)");
             Console.WriteLine("  2 - Імпортувати оголошення з CSV (listings.csv)");
-            int action = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
+            Console.WriteLine("  3 - Експортувати довідник районів у CSV (districts.csv)");
+            Console.WriteLine("  4 - Імпортувати довідник районів із CSV (districts.csv)");
+            int action = ReadInt("Ваш вибір (1 - 4): ", 1, 4);
             Console.WriteLine();
 
             if (action == 1)
@@ -328,26 +360,58 @@ namespace HousingRental
                     ids, addresses, roomsCounts, areas, floors,
                     monthlyPrices, publicationDates, isRentedFlags, districtIds, count);
             }
-            else
+            else if (action == 2)
             {
                 if (!IsAdmin(currentRole))
                 {
-                    Console.WriteLine("Відмовлено в доступі: імпорт даних із CSV доступний лише адміністратору.");
+                    Console.WriteLine("Відмовлено в доступі: імпорт оголошень із CSV доступний лише адміністратору.");
                     return;
                 }
 
-                Console.WriteLine("Оберіть режим імпорту:");
+                Console.WriteLine("Оберіть режим імпорту оголошень:");
                 Console.WriteLine("  1 - Додати прочитані записи до наявних у сховищі");
                 Console.WriteLine("  2 - Замінити все поточне сховище записами з файлу");
                 int mode = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
                 bool replaceExisting = (mode == 2);
+
+                int duplicatePolicy = 1;
+                if (!replaceExisting && count > 0)
+                {
+                    Console.WriteLine("\nЯк поводитися при збігу ключа (Адреса + Код району)?");
+                    Console.WriteLine("  1 - Пропускати дублікати (залишати наявний запис без змін)");
+                    Console.WriteLine("  2 - Оновлювати наявний запис даними з CSV");
+                    duplicatePolicy = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
+                }
                 Console.WriteLine();
 
                 ImportListingsCsv(
                     ids, addresses, roomsCounts, areas, floors,
                     monthlyPrices, publicationDates, isRentedFlags, districtIds,
                     ref count, ref nextId, capacity, distIds, distCount,
-                    replaceExisting, ref hasUnsavedChanges);
+                    replaceExisting, duplicatePolicy, currentLogin, ref hasUnsavedChanges);
+            }
+            else if (action == 3)
+            {
+                ExportDistrictsCsv(distIds, distNames, distActive, distCount);
+            }
+            else
+            {
+                if (!IsAdmin(currentRole))
+                {
+                    Console.WriteLine("Відмовлено в доступі: імпорт довідника районів доступний лише адміністратору.");
+                    return;
+                }
+
+                Console.WriteLine("Оберіть режим імпорту довідника районів:");
+                Console.WriteLine("  1 - Додати нові райони (дублікати назв пропускати)");
+                Console.WriteLine("  2 - Додати нові та оновити статус існуючих районів");
+                int dupMode = ReadInt("Ваш вибір (1 або 2): ", 1, 2);
+                Console.WriteLine();
+
+                ImportDistrictsCsv(
+                    distIds, distNames, distActive,
+                    ref distCount, ref nextDistId, distCapacity,
+                    dupMode, currentLogin, ref hasUnsavedChanges);
             }
         }
 
@@ -388,7 +452,7 @@ namespace HousingRental
             try
             {
                 File.WriteAllLines(path, lines, new UTF8Encoding(true));
-                Console.WriteLine($"Вивантажено записів у CSV: {count}.");
+                Console.WriteLine($"Вивантажено оголошень у CSV: {count}.");
                 Console.WriteLine($"Файл: {path}");
             }
             catch (DirectoryNotFoundException)
@@ -406,12 +470,27 @@ namespace HousingRental
             }
         }
 
+        static int FindListingByCompositeKey(
+            string[] addresses, int[] districtIds, int count, string address, int districtId)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (districtIds[i] == districtId
+                    && string.Equals(addresses[i], address, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
         static void ImportListingsCsv(
             int[] ids, string[] addresses, int[] roomsCounts,
             double[] areas, int[] floors, double[] monthlyPrices,
             DateTime[] publicationDates, bool[] isRentedFlags, int[] districtIds,
             ref int count, ref int nextId, int capacity,
-            int[] distIds, int distCount, bool replaceExisting, ref bool hasUnsavedChanges)
+            int[] distIds, int distCount, bool replaceExisting, int duplicatePolicy,
+            string actorLogin, ref bool hasUnsavedChanges)
         {
             string path = PathTo("listings.csv");
             string[] rawLines;
@@ -461,6 +540,8 @@ namespace HousingRental
 
             int totalRead = 0;
             int accepted = 0;
+            int updated = 0;
+            int duplicatesSkipped = 0;
             int rejected = 0;
             int overflowSkipped = 0;
             int maxAssignedId = nextId - 1;
@@ -590,6 +671,26 @@ namespace HousingRental
                     continue;
                 }
 
+                int existingIdx = FindListingByCompositeKey(addresses, districtIds, count, address, distId);
+                if (existingIdx >= 0)
+                {
+                    if (duplicatePolicy == 2)
+                    {
+                        roomsCounts[existingIdx] = rooms;
+                        areas[existingIdx] = area;
+                        floors[existingIdx] = floor;
+                        monthlyPrices[existingIdx] = price;
+                        publicationDates[existingIdx] = pubDate;
+                        isRentedFlags[existingIdx] = isRented;
+                        updated++;
+                    }
+                    else
+                    {
+                        duplicatesSkipped++;
+                    }
+                    continue;
+                }
+
                 if (count >= capacity)
                 {
                     overflowSkipped++;
@@ -626,16 +727,22 @@ namespace HousingRental
                 accepted++;
             }
 
-            if (accepted > 0 || replaceExisting)
+            if (accepted > 0 || updated > 0 || replaceExisting)
             {
                 hasUnsavedChanges = true;
             }
 
+            string modeDescription = replaceExisting
+                ? "заміна сховища"
+                : (duplicatePolicy == 2 ? "додавання з оновленням дублікатів" : "додавання з пропуском дублікатів");
+
             Console.WriteLine();
-            Console.WriteLine("=== Звіт про імпорт із CSV ===");
-            Console.WriteLine($"Режим: {(replaceExisting ? "заміна сховища" : "додавання до наявних записів")}");
+            Console.WriteLine("=== Звіт про імпорт оголошень із CSV ===");
+            Console.WriteLine($"Режим: {modeDescription}");
             Console.WriteLine($"Прочитано рядків (без заголовка): {totalRead}");
-            Console.WriteLine($"Прийнято до сховища: {accepted}");
+            Console.WriteLine($"Додано нових записів: {accepted}");
+            Console.WriteLine($"Оновлено наявних дублікатів: {updated}");
+            Console.WriteLine($"Пропущено дублікатів: {duplicatesSkipped}");
             Console.WriteLine($"Відкинуто через помилки: {rejected}");
 
             for (int i = 0; i < rejectLogCount; i++)
@@ -649,6 +756,195 @@ namespace HousingRental
             }
 
             Console.WriteLine($"Усього записів у сховищі зараз: {count} із {capacity}.");
+
+            AppendImportLog(
+                "Оголошення", "listings.csv", actorLogin, modeDescription,
+                totalRead, accepted, updated, duplicatesSkipped,
+                rejected, overflowSkipped, rejectReasons, rejectLogCount);
+        }
+
+        static void ExportDistrictsCsv(
+            int[] distIds, string[] distNames, bool[] distActive, int distCount)
+        {
+            string path = PathTo("districts.csv");
+            string[] lines = new string[distCount + 1];
+
+            lines[0] = string.Join(CsvSeparator, "Код району", "Назва району", "Активний");
+
+            for (int i = 0; i < distCount; i++)
+            {
+                lines[i + 1] = string.Join(CsvSeparator,
+                    distIds[i].ToString(CultureInfo.InvariantCulture),
+                    EscapeCsv(distNames[i]),
+                    distActive[i] ? "1" : "0");
+            }
+
+            try
+            {
+                File.WriteAllLines(path, lines, new UTF8Encoding(true));
+                Console.WriteLine($"Вивантажено районів у CSV: {distCount}.");
+                Console.WriteLine($"Файл: {path}");
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося записати districts.csv: {e.Message}");
+            }
+        }
+
+        static void ImportDistrictsCsv(
+            int[] distIds, string[] distNames, bool[] distActive,
+            ref int distCount, ref int nextDistId, int distCapacity,
+            int duplicatePolicy, string actorLogin, ref bool hasUnsavedChanges)
+        {
+            string path = PathTo("districts.csv");
+            string[] rawLines;
+
+            try
+            {
+                rawLines = File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (FileNotFoundException)
+            {
+                Console.WriteLine($"Помилка: CSV-файл довідника районів не знайдено ({path}).");
+                return;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати districts.csv: {e.Message}");
+                return;
+            }
+
+            int totalRead = 0;
+            int accepted = 0;
+            int updated = 0;
+            int duplicatesSkipped = 0;
+            int rejected = 0;
+            int overflowSkipped = 0;
+
+            string[] rejectReasons = new string[rawLines.Length];
+            int rejectLogCount = 0;
+            bool checkedHeader = false;
+            char sep = CsvSeparator[0];
+
+            for (int i = 0; i < rawLines.Length; i++)
+            {
+                int lineNumber = i + 1;
+                string line = rawLines[i].Trim('\r', '\n');
+                if (line.Trim().Length == 0) continue;
+
+                string[] parts = SplitCsvLine(line, sep, out bool hasUnclosedQuotes);
+
+                if (!checkedHeader)
+                {
+                    checkedHeader = true;
+                    if (!hasUnclosedQuotes && parts.Length > 0 && !int.TryParse(Normalize(parts[0]), out _))
+                    {
+                        continue;
+                    }
+                }
+
+                totalRead++;
+
+                if (hasUnclosedQuotes)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: незакриті лапки";
+                    continue;
+                }
+
+                if (parts.Length != 3)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: полів {parts.Length} замість 3";
+                    continue;
+                }
+
+                string rawId = Normalize(parts[0]);
+                if (!int.TryParse(rawId, out int parsedId) || parsedId <= 0)
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: некоректний код району «{rawId}»";
+                    continue;
+                }
+
+                string name = Normalize(parts[1]);
+                if (name.Length < 2 || name.Length > 40 || !IsValidLettersOnlyText(name))
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: некоректна назва району «{name}»";
+                    continue;
+                }
+
+                string rawAct = Normalize(parts[2]).ToLower();
+                bool active;
+                if (rawAct == "1" || rawAct == "так" || rawAct == "true") active = true;
+                else if (rawAct == "0" || rawAct == "ні" || rawAct == "false") active = false;
+                else
+                {
+                    rejected++;
+                    rejectReasons[rejectLogCount++] = $"рядок {lineNumber}: некоректна ознака активності «{parts[2]}»";
+                    continue;
+                }
+
+                int existingIdx = -1;
+                for (int d = 0; d < distCount; d++)
+                {
+                    if (string.Equals(distNames[d], name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existingIdx = d;
+                        break;
+                    }
+                }
+
+                if (existingIdx >= 0)
+                {
+                    if (duplicatePolicy == 2)
+                    {
+                        distActive[existingIdx] = active;
+                        updated++;
+                    }
+                    else
+                    {
+                        duplicatesSkipped++;
+                    }
+                    continue;
+                }
+
+                if (distCount >= distCapacity)
+                {
+                    overflowSkipped++;
+                    continue;
+                }
+
+                int assignedId = FindDistrictIndexById(distIds, distCount, parsedId) < 0 ? parsedId : nextDistId;
+                distIds[distCount] = assignedId;
+                distNames[distCount] = name;
+                distActive[distCount] = active;
+
+                if (assignedId >= nextDistId) nextDistId = assignedId + 1;
+                distCount++;
+                accepted++;
+            }
+
+            if (accepted > 0 || updated > 0) hasUnsavedChanges = true;
+
+            string modeDesc = duplicatePolicy == 2 ? "додавання з оновленням статусу дублікатів" : "додавання з пропуском дублікатів";
+
+            Console.WriteLine("=== Звіт про імпорт районів із CSV ===");
+            Console.WriteLine($"Прочитано рядків: {totalRead} | Додано: {accepted} | Оновлено: {updated} | Пропущено дублікатів: {duplicatesSkipped} | Відкинуто: {rejected}");
+            for (int i = 0; i < rejectLogCount; i++)
+            {
+                Console.WriteLine($"  {rejectReasons[i]}");
+            }
+            if (overflowSkipped > 0)
+            {
+                Console.WriteLine($"Переповнення довідника ({distCapacity} записів): не вмістилося — {overflowSkipped}.");
+            }
+
+            AppendImportLog(
+                "Райони", "districts.csv", actorLogin, modeDesc,
+                totalRead, accepted, updated, duplicatesSkipped,
+                rejected, overflowSkipped, rejectReasons, rejectLogCount);
         }
 
         static bool SaveDistricts(int[] distIds, string[] distNames, bool[] distActive, int distCount)
@@ -2517,7 +2813,7 @@ namespace HousingRental
         {
             Console.WriteLine("Тема проєкту: Оренда житла (Варіант №27)");
             Console.WriteLine("Сутності: Користувач, Оголошення (головна), Район (довідник).");
-            Console.WriteLine("Файли даних: districts.txt, users.txt, listings.txt, listings.csv.");
+            Console.WriteLine("Файли даних: districts.txt, users.txt, listings.txt, listings.csv, districts.csv, import_log.txt.");
             Console.WriteLine("Обліковий запис адміністратора за замовчуванням: логін admin, пароль admin123.");
             Console.WriteLine("Підсумкова величина: середня ціна за квадратний метр по районах.");
         }
